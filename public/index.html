@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>加拿大28 多人娱乐</title>
+<style>
+  body{margin:0;font-family:sans-serif;background:#f5f5f5;color:#333;font-size:14px;display:flex;flex-direction:column;height:100vh;}
+  .header{display:flex;background:#fdf8f2;padding:10px;justify-content:space-between;border-bottom:1px solid #ddd;}
+  .header div{flex:1;text-align:center;}
+  .val{color:#b71c1c;font-weight:bold;font-size:16px;}
+  .issue-bar{background:#fff;padding:8px 10px;display:flex;align-items:center;gap:6px;border-bottom:1px solid #eee;font-size:12px;}
+  .ball{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:bold;font-size:12px;}
+  .purple{background:#6a1b9a;} .blue{background:#1e40af;} .red{background:#e53935;} .green{background:#2e7d32;} .grey{background:#757575;}
+  .chat{flex:1;overflow-y:auto;background:#ececec;padding:10px;}
+  .msg{margin-bottom:8px;}
+  .bubble{display:inline-block;background:#fff;padding:6px 10px;border-radius:8px;}
+  .customer{color:#e53935;font-weight:bold;}
+  .bottom-bar{display:flex;gap:6px;padding:8px;background:#fff;border-top:1px solid #ddd;}
+  .bottom-bar input{flex:1;padding:8px;border:1px solid #ddd;border-radius:6px;}
+  .bottom-bar button{padding:8px 12px;background:#2196f3;color:#fff;border:none;border-radius:6px;}
+  .bet-panel{display:flex;gap:6px;padding:8px;background:#fff;border-top:1px solid #eee;flex-wrap:wrap;}
+  .bet-panel button{flex:1;padding:8px;border:none;background:#f4f4f4;border-radius:6px;}
+  .bet-panel input{padding:8px;width:70px;border:1px solid #ddd;border-radius:6px;}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>积分: ¥<span class="val" id="pointsVal">0.00</span></div>
+  <div>第 <span id="issueNo">0</span> 期<br><span id="countdown">00分 00秒</span></div>
+</div>
+
+<div class="issue-bar" id="lastBar"></div>
+<div class="chat" id="chatArea"></div>
+
+<div class="bet-panel">
+  <input id="betAmount" type="number" placeholder="金额" value="10">
+  <button onclick="doBet('大')">大</button>
+  <button onclick="doBet('小')">小</button>
+  <button onclick="doBet('单')">单</button>
+  <button onclick="doBet('双')">双</button>
+  <button onclick="doBet('大单')">大单</button>
+  <button onclick="doBet('小单')">小单</button>
+  <button onclick="doBet('大双')">大双</button>
+  <button onclick="doBet('小双')">小双</button>
+</div>
+
+<div class="bottom-bar">
+  <input id="msgInput" placeholder="输入聊天或下注(如:大100)">
+  <button id="sendBtn">发送</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+
+let currentIssue = 0;
+let remain = 90;
+let isClosed = false;
+let points = 100;
+
+function ballHtml(n, cls){ return `<span class="ball ${cls}">${n}</span>`; }
+
+function updatePoints(){
+  document.getElementById('pointsVal').textContent = points.toFixed(2);
+}
+
+function renderCountdown(){
+  document.getElementById('issueNo').textContent = currentIssue;
+  const m = String(Math.floor(remain/60)).padStart(2,'0');
+  const s = String(remain%60).padStart(2,'0');
+  document.getElementById('countdown').textContent = isClosed ? '已封盘' : `${m}分 ${s}秒`;
+}
+
+function renderLast(result){
+  if(!result) return;
+  document.getElementById('lastBar').innerHTML = `
+    第 ${result.issue} 期 &nbsp;
+    ${ballHtml(result.a,'purple')} + ${ballHtml(result.b,'purple')} + ${ballHtml(result.c,'purple')} =
+    ${ballHtml(result.sum,result.color)} ${result.text}
+  `;
+}
+
+function appendChat(msg){
+  const div = document.createElement('div');
+  div.className = 'msg';
+  div.innerHTML = `<div><span class="${msg.customer?'customer':''}">${msg.name}</span> <span class="vip">${msg.vip||''}</span><div class="bubble">${msg.content}</div></div>`;
+  const area = document.getElementById('chatArea');
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+socket.on('init', d=>{
+  currentIssue = d.currentIssue;
+  remain = d.remain;
+  isClosed = d.isClosed;
+  points = d.player.points;
+  updatePoints();
+  renderCountdown();
+  if(d.history && d.history.length) renderLast(d.history[0]);
+  d.chatLog.forEach(appendChat);
+});
+
+socket.on('tick', d=>{
+  remain = d.remain;
+  isClosed = d.isClosed;
+  renderCountdown();
+});
+
+socket.on('state', d=>{
+  remain = d.remain;
+  isClosed = d.isClosed;
+  currentIssue = d.currentIssue;
+  renderCountdown();
+});
+
+socket.on('newIssue', d=>{
+  currentIssue = d.currentIssue;
+  remain = 90;
+  isClosed = false;
+  renderCountdown();
+  renderLast(d.result);
+});
+
+socket.on('playerUpdate', d=>{
+  points = d.points;
+  updatePoints();
+});
+
+socket.on('serverMsg', msg=>{
+  appendChat(msg);
+});
+
+function doBet(type){
+  const amount = parseFloat(document.getElementById('betAmount').value);
+  if(!amount || amount <= 0) return alert('金额不对');
+  socket.emit('bet', { type, amount });
+}
+
+document.getElementById('sendBtn').addEventListener('click', ()=>{
+  const val = document.getElementById('msgInput').value.trim();
+  if(!val) return;
+  socket.emit('chat', val);
+  document.getElementById('msgInput').value = '';
+});
+</script>
+</body>
+</html>
