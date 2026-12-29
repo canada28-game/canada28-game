@@ -65,51 +65,99 @@ function rateOf(type,num){
   return 2;
 }
 
-function settleIssue(result){
-  for(const id in players){
-    const p = players[id];
-    let winTotal = 0;
-    const list = p.bets.filter(b=>b.issue===result.issue);
-    for(const bet of list){
-      let win=false;
-      if(bet.type==='特码') win = bet.num===result.sum;
-      else win = checkWin(bet.type,result,0);
-      if(win){
-        let r=rateOf(bet.type,bet.num);
-        if((result.sum===13||result.sum===14)&&['大','小','单','双'].includes(bet.type)) r=1.6;
-        winTotal += bet.amount*r;
-      }
-    }
-    if(winTotal>0) p.points += winTotal;
-    p.bets = p.bets.filter(b=>b.issue!==result.issue);
-    for(const r of p.records){
-      if(r.issue===result.issue&&!r.settled){ r.settled=true; r.win=winTotal; r.draw=result; break; }
-    }
-    io.to(id).emit('playerUpdate',{points:p.points,records:p.records});
-  }
+const fakePool = [
+  {name:'茶弥',pts:1854},{name:'晚露',pts:1302},{name:'旅团',pts:498},{name:'柳生',pts:435},
+  {name:'盛夏',pts:390},{name:'岛津',pts:321},{name:'惊醒',pts:303},{name:'错觉',pts:284},
+  {name:'阿怪',pts:252},{name:'雪环',pts:247},{name:'鹿港',pts:238},{name:'琉璃',pts:223},
+  {name:'神话',pts:185},{name:'傲王',pts:178},{name:'释然',pts:170},{name:'浩的',pts:165},
+  {name:'风花',pts:139},{name:'犹落',pts:134},{name:'安逸',pts:98},{name:'空空',pts:95},
+  {name:'柠栀',pts:86},{name:'掌心',pts:67},{name:'偏心',pts:62},{name:'栩栩',pts:58},
+  {name:'悲念',pts:56},{name:'梦深',pts:56},{name:'末路',pts:51},{name:'在哪',pts:37},
+  {name:'王楷',pts:29},{name:'喜喜',pts:20},{name:'星尘',pts:75},{name:'云卷',pts:60},
+  {name:'糖醋',pts:48},{name:'月兔',pts:44},{name:'别停',pts:35},{name:'思念',pts:28}
+];
+
+function pushMsg(msg){
+  chatLog.push(msg);
+  if(chatLog.length>100) chatLog.shift();
+  io.emit('serverMsg', msg);
 }
+
+function fakeChatTick(){
+  if(isClosed) return;
+  const p = fakePool[Math.floor(Math.random()*fakePool.length)];
+  const types = ['大','小','单','双','大单','小单','大双','小双'];
+  const t = types[Math.floor(Math.random()*types.length)];
+  const amt = Math.floor(Math.random()*50)+5;
+  pushMsg({name:p.name, vip:'VIP'+Math.floor(Math.random()*10+1), content:`${t}:${amt}`, customer:false});
+}
+
+setInterval(fakeChatTick, 2500);
 
 setInterval(()=>{
   remain--;
-  if(remain===30&&!isClosed) io.emit('serverMsg',{name:'客服',vip:'VIP88',content:'距离封盘还有三十秒',customer:true});
+  if(remain===30&&!isClosed) pushMsg({name:'客服',vip:'VIP88',content:'距离封盘还有三十秒',customer:true});
   if(remain<=10&&remain>0&&!isClosed){
     isClosed=true;
     io.emit('state',{remain,isClosed,currentIssue});
-    io.emit('serverMsg',{name:'客服',vip:'VIP88',content:'已封盘,封盘线下下注无效!',customer:true});
+    pushMsg({name:'客服',vip:'VIP88',content:'已封盘,封盘线下下注无效!',customer:true});
   }
   if(remain<=0){
     const result = makeIssue(currentIssue);
-    settleIssue(result);
+    for(const id in players){
+      const p=players[id];
+      let winTotal=0;
+      const list=p.bets.filter(b=>b.issue===result.issue);
+      for(const bet of list){
+        let win=false;
+        if(bet.type==='特码') win=bet.num===result.sum;
+        else win=checkWin(bet.type,result,0);
+        if(win){
+          let r=rateOf(bet.type,bet.num);
+          if((result.sum===13||result.sum===14)&&['大','小','单','双'].includes(bet.type)) r=1.6;
+          winTotal+=bet.amount*r;
+        }
+      }
+      if(winTotal>0) p.points+=winTotal;
+      p.bets=p.bets.filter(b=>b.issue!==result.issue);
+      for(const rec of p.records){
+        if(rec.issue===result.issue&&!rec.settled){ rec.settled=true; rec.win=winTotal; rec.draw=result; break; }
+      }
+      io.to(id).emit('playerUpdate',{points:p.points,records:p.records});
+    }
     history.unshift(result);
     if(history.length>60) history.pop();
 
-    currentIssue++;
-    remain = 90;
-    isClosed = false;
+    // 客服账单
+    const rows=[];
+    fakePool.forEach(fp=>{
+      if(fp.pts<=3) fp.pts+=20;
+      if(Math.random()<0.7){
+        const types=['大','小','单','双','大单','小单','大双','小双'];
+        const t=types[Math.floor(Math.random()*types.length)];
+        const amt=Math.floor(Math.random()*Math.min(100,fp.pts))+3;
+        fp.pts-=amt;
+        if(checkWin(t,result,0)) fp.pts+=amt*rateOf(t);
+        rows.push({name:fp.name,pts:Math.floor(fp.pts)});
+      }
+    });
+    rows.sort((a,b)=>b.pts-a.pts);
+    let lines=[];
+    for(let i=0;i<rows.length;i+=2){
+      const a=rows[i], b=rows[i+1];
+      let line=`${a.name}:${String(a.pts).padStart(6,'0')}`;
+      if(b) line+=` ${b.name}:${String(b.pts).padStart(6,'0')}`;
+      lines.push(line);
+    }
+    const bill=`第 ${currentIssue+1} 账单信息：\n[只发送上期有下注的用户]\n====================\n${lines.join('\n')}\n====================`;
+    pushMsg({name:'客服',vip:'VIP88',content:bill,customer:true});
 
+    currentIssue++;
+    remain=90;
+    isClosed=false;
     io.emit('newIssue',{currentIssue,result,history});
     io.emit('state',{remain,isClosed,currentIssue});
-    io.emit('serverMsg',{name:'客服',vip:'VIP88',content:'已开盘,可以进行下注',customer:true});
+    pushMsg({name:'客服',vip:'VIP88',content:'已开盘,可以进行下注',customer:true});
   } else {
     io.emit('tick',{remain,isClosed});
   }
@@ -117,20 +165,8 @@ setInterval(()=>{
 
 io.on('connection', socket=>{
   const id=socket.id;
-  const names=['茶弥','晚露','旅团','柳生','盛夏','岛津','星尘','云卷','糖醋','月兔','别停','思念'];
-  players[id]={
-    name:names[Math.floor(Math.random()*names.length)]+Math.floor(Math.random()*90+10),
-    points:100,
-    vip:'VIP1',
-    bets:[],
-    records:[]
-  };
-
-  socket.emit('init',{
-    currentIssue,remain,isClosed,history,
-    player:players[id],chatLog
-  });
-
+  players[id]={ name:fakePool[Math.floor(Math.random()*fakePool.length)].name+Math.floor(Math.random()*90+10), points:100, vip:'VIP1', bets:[], records:[] };
+  socket.emit('init',{currentIssue,remain,isClosed,history,player:players[id],chatLog});
   socket.on('bet',(data)=>{
     if(isClosed) return;
     const p=players[id];
@@ -139,25 +175,20 @@ io.on('connection', socket=>{
     p.points-=amount;
     p.bets.push({issue:currentIssue,type:data.type,num:data.num,amount});
     const exists=p.records.find(r=>r.issue===currentIssue);
-    if(exists){
-      exists.betText += ' '+data.type+':'+amount;
-      exists.total += amount;
-      exists.pointsAfter=p.points;
-    }else{
-      p.records.unshift({issue:currentIssue,time:new Date().toTimeString().slice(0,8),betText:data.type+':'+amount,total:amount,pointsAfter:p.points,settled:false,win:0});
-    }
+    if(exists){ exists.betText+=' '+data.type+':'+amount; exists.total+=amount; exists.pointsAfter=p.points; }
+    else p.records.unshift({issue:currentIssue,time:new Date().toTimeString().slice(0,8),betText:data.type+':'+amount,total:amount,pointsAfter:p.points,settled:false,win:0});
     socket.emit('playerUpdate',{points:p.points,records:p.records});
   });
-
   socket.on('chat',(text)=>{
     const p=players[id];
-    const msg={name:p.name,vip:p.vip,content:text,customer:false};
-    chatLog.push(msg); if(chatLog.length>100) chatLog.shift();
-    io.emit('serverMsg',msg);
+    if(text==='查分' || text==='回分'){
+      pushMsg({name:'客服',vip:'VIP88',content:`@${p.name},${text}成功`,customer:true});
+    } else {
+      pushMsg({name:p.name,vip:p.vip,content:text,customer:false});
+    }
   });
-
   socket.on('disconnect',()=>{ delete players[id]; });
 });
 
-const PORT=process.env.PORT||3000;
+const PORT=process.env.PORT||8080;
 server.listen(PORT,()=>console.log('Server on '+PORT));
