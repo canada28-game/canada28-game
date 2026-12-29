@@ -1,186 +1,634 @@
-const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
-const path = require('path');
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>加拿大28 娱乐演示</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f5;color:#333;font-size:14px;user-select:none;display:flex;flex-direction:column;}
+  .page{display:none;flex:1;min-height:100vh;flex-direction:column;}
+  .page.active{display:flex;}
+  #pageHome{background:#fdf8f2;position:relative;padding-bottom:62px;}
+  .home-top{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:#fdf8f2;}
+  .home-top .title{font-size:18px;font-weight:bold;color:#5d4037;}
+  .theme-btn{background:#ffe0d2;color:#c85a17;border:none;border-radius:14px;padding:5px 10px;font-size:12px;}
+  .user-card{margin:10px 14px;background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 8px rgba(0,0,0,.05);display:flex;align-items:center;gap:12px;}
+  .user-avatar{width:52px;height:52px;border-radius:50%;background:#f8d7da;display:flex;align-items:center;justify-content:center;font-size:20px;}
+  .user-info{flex:1;}
+  .user-name{font-size:16px;font-weight:bold;color:#333;}
+  .user-balance{font-size:18px;font-weight:bold;color:#d32f2f;margin-top:4px;}
+  .user-vip{display:inline-block;background:#d9a300;color:#fff;font-size:11px;padding:2px 8px;border-radius:10px;margin-top:4px;}
+  .game-list{padding:10px 14px;}
+  .game-card{background:linear-gradient(135deg,#4b2e83,#6a3fb5);border-radius:14px;padding:18px 16px;color:#fff;display:flex;justify-content:space-between;align-items:center;}
+  .game-card .g-title{font-size:18px;font-weight:bold;}
+  .game-card .g-desc{font-size:12px;color:#e0d4ff;margin-top:6px;line-height:1.6;}
+  .game-card button{background:#2b1b5a;border:1px solid #8f6fe0;color:#fff;border-radius:6px;padding:8px 14px;font-size:13px;}
+  .bottom-nav{position:fixed;left:0;right:0;bottom:0;height:56px;background:#fff;border-top:1px solid #eee;display:flex;z-index:30;}
+  .bottom-nav div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:#888;}
+  .bottom-nav div.active{color:#e65100;}
+  .bottom-nav div .icon{font-size:18px;margin-bottom:2px;}
+  #pageMe{background:#fdf8f2;padding-bottom:62px;overflow-y:auto;}
+  .me-top{padding:20px 14px 14px;text-align:center;}
+  .me-avatar{width:86px;height:86px;border-radius:50%;margin:0 auto 8px;background:#fff;border:2px solid #f3d6b5;display:flex;align-items:center;justify-content:center;font-size:36px;}
+  .me-name{font-size:20px;font-weight:bold;color:#333;}
+  .me-vip-line{margin-top:8px;display:flex;align-items:center;justify-content:center;gap:10px;}
+  .vip-badge{background:linear-gradient(90deg,#f06292,#e53935);color:#fff;font-size:14px;font-weight:bold;padding:3px 12px;border-radius:6px;}
+  .me-id{color:#5d4037;font-size:16px;font-family:monospace;}
+  .growth-card{margin:0 12px 12px;background:#fff8ef;border:1px solid #f5d6b0;border-radius:12px;padding:14px;}
+  .growth-head{display:flex;justify-content:space-between;font-size:14px;color:#5d4037;margin-bottom:8px;font-weight:bold;}
+  .growth-bar{height:12px;background:#e5e5e5;border-radius:6px;overflow:hidden;margin-bottom:12px;}
+  .growth-fill{height:100%;width:16.75%;background:linear-gradient(90deg,#ff8a3d,#f4511e);}
+  .growth-mid{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#666;margin-bottom:10px;}
+  .growth-mid .vip7{background:linear-gradient(90deg,#b388ff,#7c4dff);color:#fff;padding:3px 12px;border-radius:6px;font-weight:bold;}
+  .growth-total{text-align:right;color:#999;font-size:12px;margin-bottom:10px;}
+  .growth-bottom{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #f0e0cc;padding-top:10px;}
+  .growth-bottom button{background:#c5c5c5;color:#fff;border:none;border-radius:6px;padding:7px 16px;font-size:13px;}
+  .me-quick{display:flex;background:#fff;border-top:1px solid #eee;border-bottom:1px solid #eee;margin-bottom:10px;}
+  .me-quick div{flex:1;text-align:center;padding:12px 4px;font-size:12px;color:#5d4037;border-right:1px solid #f0e6d9;}
+  .me-quick div:last-child{border-right:none;}
+  .me-menu{background:#fff;}
+  .me-menu-item{display:flex;justify-content:space-between;align-items:center;padding:15px 14px;border-bottom:1px solid #f3f3f3;font-size:15px;color:#333;}
+  .me-menu-item .right{color:#8d6e63;font-size:13px;}
+  #pageMain{background:#f2f2f2;position:relative;padding-bottom:62px;}
+  .header{display:flex;background:#fdf8f2;border-bottom:1px solid #eee;flex-shrink:0;}
+  .header>div{flex:1;padding:10px 6px;text-align:center;}
+  .label{font-size:13px;color:#9c7a54;}
+  .val{font-size:15px;font-weight:bold;color:#b71c1c;margin-top:3px;}
+  .pill{display:inline-block;background:#7f8c9a;color:#fff;border-radius:12px;padding:2px 10px;font-size:12px;margin-top:3px;}
+  .pill.closed{background:#888;}
+  .issue-bar{background:#fff;display:flex;align-items:center;padding:8px 10px;border-bottom:1px solid #eee;font-size:12px;cursor:pointer;flex-shrink:0;}
+  .issue-bar .no{color:#2b7cd3;margin-right:6px;white-space:nowrap;}
+  .balls{display:flex;align-items:center;gap:4px;flex:1;flex-wrap:wrap;}
+  .ball{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:bold;font-size:12px;}
+  .purple{background:#6a1b9a;} .blue{background:#1e40af;} .red{background:#e53935;} .green{background:#2e7d32;} .grey{background:#757575;}
+  .plus{color:#666;font-size:12px;}
+  .arrow{color:#999;font-size:16px;padding:0 4px;transition:transform .2s;}
+  .arrow.open{transform:rotate(180deg);}
+  .history-list{background:#fff;display:none;max-height:280px;overflow-y:auto;border-bottom:1px solid #eee;flex-shrink:0;}
+  .history-list.open{display:block;}
+  .history-item{display:flex;align-items:center;padding:8px 10px;border-bottom:1px solid #f3f3f3;font-size:12px;}
+  .history-item .no{width:88px;color:#2b7cd3;line-height:1.3;}
+  .vip-tag{display:inline-block;background:#e91e63;color:#fff;font-size:10px;padding:1px 6px;border-radius:8px;margin-top:2px;}
+  .history-item .res{color:#666;font-size:12px;margin-left:6px;}
+  .chat-area{background:#ececec;padding:10px;flex:1;overflow-y:auto;}
+  .msg{display:flex;margin-bottom:10px;align-items:flex-start;}
+  .avatar{width:36px;height:36px;border-radius:50%;background:#888;margin-right:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;}
+  .msg-body{flex:1;}
+  .msg-meta{font-size:12px;color:#777;margin-bottom:3px;}
+  .vip{display:inline-block;font-size:10px;padding:0 6px;border-radius:8px;background:#d9a300;color:#fff;margin-left:4px;}
+  .bubble{display:inline-block;background:#fff;padding:7px 10px;border-radius:8px;line-height:1.4;font-size:14px;white-space:pre-wrap;}
+  .customer-name{color:#e53935;font-weight:bold;}
+  .float-menu{position:fixed;right:6px;bottom:120px;display:flex;flex-direction:column;gap:8px;z-index:10;}
+  .float-btn{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;box-shadow:0 2px 6px rgba(0,0,0,.25);}
+  .fb-green{background:#43a047;} .fb-purple{background:#9c27b0;}
+  .fb-brown{background:#8d6e63;} .fb-red{background:#e53935;} .fb-pink{background:#d81b60;}
+  .bottom-bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px;background:#fff;border-top:1px solid #ddd;z-index:20;}
+  .bottom-bar button{border:none;border-radius:6px;padding:10px 12px;background:#2196f3;color:#fff;font-size:14px;white-space:nowrap;}
+  .bottom-bar input{flex:1;border:1px solid #ddd;border-radius:6px;padding:0 10px;font-size:14px;min-width:0;}
+  .sub-header{display:flex;align-items:center;background:#fff;padding:10px;border-bottom:1px solid #eee;flex-shrink:0;}
+  .sub-header .back{color:#2196f3;font-size:14px;width:80px;}
+  .sub-header .title{flex:1;text-align:center;font-size:16px;font-weight:bold;}
+  .sub-header .right-link{color:#2196f3;font-size:14px;width:80px;text-align:right;}
+  .trend-wrap{flex:1;overflow-y:auto;background:#fff;}
+  .trend-table{width:100%;border-collapse:collapse;background:#fff;font-size:12px;}
+  .trend-table th{background:#ffd54f;padding:6px 1px;font-weight:normal;color:#333;position:sticky;top:0;}
+  .trend-table td{text-align:center;padding:6px 1px;border-bottom:1px solid #f0f0f0;}
+  .t-circle{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;color:#fff;font-size:11px;}
+  .t-blue{background:#2196f3;} .t-red{background:#e53935;}
+  .t-pill{display:inline-block;padding:2px 6px;border-radius:10px;color:#fff;font-size:11px;}
+  .interval-row{background:#fffbe6;font-weight:bold;}
+  .tabs{display:flex;background:#fff;border-bottom:1px solid #eee;flex-shrink:0;}
+  .tabs div{flex:1;text-align:center;padding:10px;font-size:14px;color:#555;}
+  .tabs div.active{color:#f9a825;border-bottom:2px solid #f9a825;font-weight:bold;}
+  .record-page{background:#fdf3ea;flex:1;overflow-y:auto;padding:10px;}
+  .record-item{background:#fff;margin-bottom:8px;padding:10px 12px;font-size:13px;border-radius:6px;}
+  .record-top{display:flex;justify-content:space-between;color:#333;margin-bottom:6px;}
+  .record-bet{display:flex;justify-content:space-between;color:#666;margin-bottom:6px;}
+  .record-draw{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:#666;}
+  .record-bottom{display:flex;justify-content:space-between;}
+  .settle-red{color:#e53935;font-weight:bold;}
+  .settle-green{color:#2e7d32;font-weight:bold;}
+  .settle-pending{color:#ff9800;font-weight:bold;}
+  .empty-tip{height:100%;display:flex;align-items:center;justify-content:center;color:#999;font-size:15px;}
+  #pageScratch{background:#fff;justify-content:center;}
+  .scratch-wrap{padding:14px 10px;background:#fff;flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;}
+  .scratch-card{width:100%;max-width:390px;background:#ffe6f2;border:3px solid #ffb8da;border-radius:18px;padding:18px 12px 24px;text-align:center;}
+  .scratch-title{color:#e0186b;font-weight:bold;font-size:17px;margin-bottom:14px;}
+  .scratch-box{position:relative;background:#e8e8e8;border:6px solid #e91e63;border-radius:2px;height:190px;overflow:hidden;margin-bottom:16px;}
+  .scratch-result{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#fff0f7;gap:4px;padding:0 6px;}
+  .scratch-result .ball{width:38px;height:38px;font-size:17px;flex-shrink:0;}
+  .scratch-result .plus{font-size:14px;color:#333;}
+  .scratch-tag{font-size:14px;color:#5d4037;margin-left:2px;white-space:nowrap;}
+  .scratch-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;}
+  .scratch-info{color:#e0186b;font-size:16px;line-height:2;margin-bottom:8px;}
+  .scratch-btn{display:block;width:100%;padding:14px;border:none;border-radius:6px;font-size:16px;color:#fff;margin-top:10px;}
+  .btn-blue{background:#29a9f2;} .btn-red{background:#e53935;}
+  .bet-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;}
+  .bet-overlay.show{display:block;}
+  .bet-panel{position:fixed;left:0;right:0;bottom:0;background:#fff;z-index:60;display:none;box-shadow:0 -3px 10px rgba(0,0,0,.15);}
+  .bet-panel.show{display:block;}
+  .bet-top{display:flex;height:340px;}
+  .bet-left{width:92px;background:#f5f5f5;border-right:1px solid #eee;overflow-y:auto;}
+  .bet-left div{padding:15px 8px;font-size:15px;color:#5d4037;border-bottom:1px solid #ececec;display:flex;align-items:center;gap:6px;}
+  .bet-left div::before{content:'';width:8px;height:8px;border-radius:50%;background:#ccc;display:inline-block;}
+  .bet-left div.active{color:#e65100;background:#fff;border-left:3px solid #ff9800;font-weight:bold;}
+  .bet-left div.active::before{background:#ff9800;}
+  .bet-right{flex:1;padding:6px 8px;display:flex;flex-direction:column;}
+  .bet-title{text-align:center;color:#8d4b2b;font-size:16px;padding:6px 0;border-bottom:1px solid #eee;}
+  .bet-sub{text-align:center;color:#ff9800;font-size:12px;margin:6px 0;}
+  .bet-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow-y:auto;flex:1;padding-right:2px;}
+  .bet-item{background:#f4f4f4;border-radius:4px;padding:10px 12px;display:flex;justify-content:space-between;font-size:14px;color:#5d4037;border:1px solid transparent;cursor:pointer;position:relative;}
+  .bet-item.selected{background:#ffe0b2;border-color:#ff9800;color:#e65100;font-weight:bold;}
+  .bet-item .cnt{position:absolute;top:2px;right:4px;font-size:10px;color:#e65100;}
+  .bet-tools{display:flex;gap:6px;padding:8px;border-top:1px solid #eee;align-items:center;background:#fff;}
+  .bet-tools input{flex:1;border:1px solid #ddd;border-radius:4px;padding:9px;font-size:14px;min-width:0;}
+  .bet-tools button{border:none;border-radius:4px;padding:9px 12px;color:#fff;font-size:14px;white-space:nowrap;}
+  .btn-confirm{background:#1e88e5;} .btn-reset{background:#ff8a65;} .btn-cancel{background:#ef5350;}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:99;}
+  .modal-content{background:#fff;width:86%;max-width:360px;border-radius:10px;padding:16px;max-height:75vh;overflow-y:auto;}
+  .close-btn{margin-top:12px;width:100%;padding:10px;border:none;border-radius:6px;background:#2196f3;color:#fff;}
+  .add-points{display:flex;gap:8px;margin-top:10px;}
+  .add-points button{flex:1;padding:8px;border:none;border-radius:6px;background:#4caf50;color:#fff;}
+</style>
+</head>
+<body>
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*' } });
-app.use(express.static(path.join(__dirname, 'public')));
+<div class="page active" id="pageHome">
+  <div class="home-top"><button class="theme-btn">切换主题</button><div class="title">首页</div><div style="width:70px;"></div></div>
+  <div class="user-card">
+    <div class="user-avatar" id="homeAvatar">关</div>
+    <div class="user-info">
+      <div class="user-name"><span id="homeName">关心</span> <span style="font-size:12px;color:#999;">ID:<span id="homeId">12129</span></span></div>
+      <div class="user-balance">¥ <span id="homePoints">0.00</span></div>
+      <div class="user-vip">VIP 6</div>
+    </div>
+  </div>
+  <div class="game-list">
+    <div class="game-card" onclick="showPage('pageMain')">
+      <div><div class="g-title">加拿大 28 👑</div><div class="g-desc">1分30秒/期<br>纯假积分娱乐</div></div>
+      <button>开始游戏</button>
+    </div>
+  </div>
+  <div class="bottom-nav">
+    <div class="active" onclick="showPage('pageHome')"><div class="icon">🏠</div>首页</div>
+    <div onclick="showPage('pageWallet')"><div class="icon">👛</div>钱包</div>
+    <div onclick="showPage('pageGroup')"><div class="icon">👥</div>群聊</div>
+    <div onclick="showPage('pageMe')"><div class="icon">👤</div>我的</div>
+  </div>
+</div>
 
-let currentIssue = 3524700;
+<div class="page" id="pageWallet">
+  <div class="sub-header"><div class="back" onclick="showPage('pageHome')">‹ 返回</div><div class="title">钱包</div><div class="right-link"></div></div>
+  <div style="padding:20px;text-align:center;color:#666;flex:1;">当前积分：¥<span id="walletPoints">0.00</span><br><br>纯假积分娱乐演示</div>
+  <div class="bottom-nav">
+    <div onclick="showPage('pageHome')"><div class="icon">🏠</div>首页</div>
+    <div class="active"><div class="icon">👛</div>钱包</div>
+    <div onclick="showPage('pageGroup')"><div class="icon">👥</div>群聊</div>
+    <div onclick="showPage('pageMe')"><div class="icon">👤</div>我的</div>
+  </div>
+</div>
+
+<div class="page" id="pageGroup">
+  <div class="sub-header"><div class="back" onclick="showPage('pageHome')">‹ 返回</div><div class="title">群聊</div><div class="right-link"></div></div>
+  <div style="padding:20px;text-align:center;color:#666;flex:1;">群聊演示区</div>
+  <div class="bottom-nav">
+    <div onclick="showPage('pageHome')"><div class="icon">🏠</div>首页</div>
+    <div onclick="showPage('pageWallet')"><div class="icon">👛</div>钱包</div>
+    <div class="active"><div class="icon">👥</div>群聊</div>
+    <div onclick="showPage('pageMe')"><div class="icon">👤</div>我的</div>
+  </div>
+</div>
+
+<div class="page" id="pageMe">
+  <div class="me-top">
+    <div class="me-avatar" id="meAvatar">关</div>
+    <div class="me-name" id="meName">关心</div>
+    <div class="me-vip-line"><span class="vip-badge">VIP6</span><span class="me-id">ID: <span id="meId">12129</span></span></div>
+  </div>
+  <div class="growth-card">
+    <div class="growth-head"><span>成长进度</span><span>16.75%</span></div>
+    <div class="growth-bar"><div class="growth-fill"></div></div>
+    <div class="growth-mid"><span class="vip-badge">VIP6</span><span>还差 ¥16649 升至 VIP7</span><span class="vip7">VIP7</span></div>
+    <div class="growth-total">累计充值 ¥33351</div>
+    <div class="growth-bottom"><span>晋级礼金 ¥68</span><button>已领取</button></div>
+  </div>
+  <div class="me-quick"><div>上分记录</div><div>下分记录</div><div>积分记录</div><div>投注记录</div></div>
+  <div class="me-menu">
+    <div class="me-menu-item" onclick="showPage('pageWallet')"><span>我的钱包</span><span class="right">余额:¥<span id="mePoints">0.00</span> ›</span></div>
+    <div class="me-menu-item"><span>代理中心</span><span class="right">›</span></div>
+  </div>
+  <div class="bottom-nav">
+    <div onclick="showPage('pageHome')"><div class="icon">🏠</div>首页</div>
+    <div onclick="showPage('pageWallet')"><div class="icon">👛</div>钱包</div>
+    <div onclick="showPage('pageGroup')"><div class="icon">👥</div>群聊</div>
+    <div class="active"><div class="icon">👤</div>我的</div>
+  </div>
+</div>
+
+<div class="page" id="pageMain">
+  <div class="header">
+    <div><div class="label">关心</div><div class="val">积分:¥<span id="pointsVal">0.00</span></div></div>
+    <div style="border-left:1px solid #f0e6d9;"><div class="label">加拿大 28 第 <span id="issueNo">0</span> 期</div><div class="pill" id="countdown">00分 00秒</div></div>
+  </div>
+  <div class="issue-bar" onclick="toggleHistory()">
+    <span class="no">第 <span id="lastIssueNo">0</span> 期</span>
+    <div class="balls" id="lastBalls"></div>
+    <span id="lastResultTag" style="color:#8d4b2b;"></span>
+    <span class="arrow" id="historyArrow">∨</span>
+  </div>
+  <div class="history-list" id="historyList"></div>
+  <div class="chat-area" id="chatArea"></div>
+  <div class="float-menu">
+    <div class="float-btn fb-green" id="btnAdd">上分</div>
+    <div class="float-btn fb-purple" onclick="showPage('pageRecord')">核对</div>
+    <div class="float-btn fb-brown" onclick="showPage('pageTrend')">走势</div>
+    <div class="float-btn fb-red" onclick="openScratch()">睇牌</div>
+    <div class="float-btn fb-pink" onclick="showPage('pageHome')">返回</div>
+  </div>
+  <div class="bottom-bar">
+    <button id="openBetPanel">投注</button>
+    <input id="msgInput" placeholder="示例:大100 小单100" />
+    <button id="sendBtn">发送</button>
+  </div>
+</div>
+
+<div class="page" id="pageScratch">
+  <div class="scratch-wrap">
+    <div class="scratch-card">
+      <div class="scratch-title">第 <span id="scratchIssue">0</span> 期开奖结果</div>
+      <div class="scratch-box">
+        <div class="scratch-result" id="scratchResult"></div>
+        <canvas class="scratch-canvas" id="scratchCanvas"></canvas>
+      </div>
+      <div class="scratch-info">当前第 <span id="scratchNextIssue">0</span> 期<br>距离开奖 <span id="scratchCountdown">00 分 00 秒</span></div>
+      <button class="scratch-btn btn-blue" onclick="openScratch()">刷新</button>
+      <button class="scratch-btn btn-red" onclick="showPage('pageMain')">返回</button>
+    </div>
+  </div>
+</div>
+
+<div class="page" id="pageRecord">
+  <div class="sub-header"><div class="back" onclick="showPage('pageMain')">‹ 返回游戏</div><div class="title">下注记录</div><div class="right-link" onclick="alert('今日统计演示')">今日统计</div></div>
+  <div class="tabs">
+    <div onclick="switchRecordTab('week',this)">一周内</div>
+    <div onclick="switchRecordTab('yesterday',this)">昨日</div>
+    <div class="active" onclick="switchRecordTab('today',this)">今日</div>
+  </div>
+  <div class="record-page" id="recordList"></div>
+</div>
+
+<div class="page" id="pageTrend">
+  <div class="sub-header"><div class="back" onclick="showPage('pageMain')">‹ 返回</div><div class="title">走势图</div><div class="right-link" onclick="showPage('pageMain')">返回大厅</div></div>
+  <div class="trend-wrap"><table class="trend-table" id="trendTable"></table></div>
+</div>
+
+<div class="bet-overlay" id="betOverlay" onclick="closeBetPanel()"></div>
+<div class="bet-panel" id="betPanel">
+  <div class="bet-top">
+    <div class="bet-left">
+      <div class="active" data-tab="查回">查回</div>
+      <div data-tab="大小">大小</div>
+      <div data-tab="形态">形态</div>
+      <div data-tab="特码">特码</div>
+    </div>
+    <div class="bet-right">
+      <div class="bet-title" id="panelTitle">查回</div>
+      <div class="bet-sub">已选 <span id="selectedCount">0</span> 注</div>
+      <div class="bet-grid" id="betGrid"></div>
+    </div>
+  </div>
+  <div class="bet-tools">
+    <input id="betAmount" placeholder="请输入元宝" type="number" />
+    <button class="btn-confirm" onclick="confirmQuickBet()">投注</button>
+    <button class="btn-reset" onclick="resetQuickBet()">重置</button>
+    <button class="btn-cancel" onclick="closeBetPanel()">撤单</button>
+  </div>
+</div>
+
+<div class="modal" id="modal"><div class="modal-content" id="modalContent"></div></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+
+let points = 0;
+let currentIssue = 0;
 let remain = 90;
 let isClosed = false;
 let history = [];
-const players = {};
-const chatLog = [];
+let myRecords = [];
+let myName = '玩家';
+let myId = 12129;
 
-function randBall(){ return Math.floor(Math.random()*10); }
-function colorForSum(sum){
-  if(sum===13||sum===14) return 'grey';
-  if(sum===12) return 'red';
-  if([7,8,10].includes(sum)) return 'green';
-  if([5,9,11,16,17].includes(sum)) return 'blue';
-  return sum%2===0 ? 'red' : 'blue';
+function nowTime(){ const d=new Date(); return [d.getHours(),d.getMinutes(),d.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':'); }
+function syncPoints(){
+  const str = points.toFixed(2);
+  ['homePoints','walletPoints','mePoints','pointsVal'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.textContent = str;
+  });
 }
-function makeIssue(issue){
-  const a=randBall(), b=randBall(), c=randBall();
-  const sum=a+b+c;
-  const big=sum>=14, odd=sum%2===1;
-  return {issue,a,b,c,sum,text:(big?'大':'小')+','+(odd?'单':'双'),color:colorForSum(sum),big,odd};
-}
-for(let i=0;i<15;i++) history.push(makeIssue(currentIssue-1-i));
+function ballHtml(n, colorClass){ return `<span class="ball ${colorClass}">${n}</span>`; }
 
-function checkWin(type,res,num){
-  if(type==='特码') return num===res.sum;
-  if(type==='大') return res.big;
-  if(type==='小') return !res.big;
-  if(type==='单') return res.odd;
-  if(type==='双') return !res.odd;
-  if(type==='大单') return res.big&&res.odd;
-  if(type==='大双') return res.big&&!res.odd;
-  if(type==='小单') return !res.big&&res.odd;
-  if(type==='小双') return !res.big&&!res.odd;
-  if(type==='极大') return res.sum>=22&&res.sum<=27;
-  if(type==='极小') return res.sum>=0&&res.sum<=5;
-  if(type==='豹子') return res.a===res.b&&res.b===res.c;
-  if(type==='对子') return res.a===res.b||res.b===res.c||res.a===res.c;
-  if(type==='顺子'){const arr=[res.a,res.b,res.c].sort((x,y)=>x-y);return arr[1]===arr[0]+1&&arr[2]===arr[1]+1;}
-  return false;
-}
-function rateOf(type,num){
-  if(['大','小','单','双'].includes(type)) return 2;
-  if(type==='大单') return 4.2;
-  if(type==='小单') return 5;
-  if(type==='大双') return 5;
-  if(type==='小双') return 4.2;
-  if(type==='极大'||type==='极小') return 15;
-  if(type==='豹子') return 50;
-  if(type==='顺子') return 12;
-  if(type==='对子') return 3;
-  if(type==='特码'){
-    const map={0:188,1:88,2:58,3:38,4:28,5:20,6:18,7:17,8:16,9:15,10:14,11:13,12:13,13:12,14:12,15:13,16:13,17:14,18:15,19:16,20:17,21:18,22:20,23:28,24:38,25:58,26:88,27:188};
-    return map[num]||15;
-  }
-  return 2;
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if(id==='pageRecord') renderRecords('today');
+  if(id==='pageTrend') renderTrend();
 }
 
-const fakePool = [
-  {name:'茶弥',pts:1854},{name:'晚露',pts:1302},{name:'旅团',pts:498},{name:'柳生',pts:435},
-  {name:'盛夏',pts:390},{name:'岛津',pts:321},{name:'惊醒',pts:303},{name:'错觉',pts:284},
-  {name:'阿怪',pts:252},{name:'雪环',pts:247},{name:'鹿港',pts:238},{name:'琉璃',pts:223},
-  {name:'神话',pts:185},{name:'傲王',pts:178},{name:'释然',pts:170},{name:'浩的',pts:165},
-  {name:'风花',pts:139},{name:'犹落',pts:134},{name:'安逸',pts:98},{name:'空空',pts:95},
-  {name:'柠栀',pts:86},{name:'掌心',pts:67},{name:'偏心',pts:62},{name:'栩栩',pts:58},
-  {name:'悲念',pts:56},{name:'梦深',pts:56},{name:'末路',pts:51},{name:'在哪',pts:37},
-  {name:'王楷',pts:29},{name:'喜喜',pts:20},{name:'星尘',pts:75},{name:'云卷',pts:60},
-  {name:'糖醋',pts:48},{name:'月兔',pts:44},{name:'别停',pts:35},{name:'思念',pts:28}
-];
+function renderCountdown(){
+  document.getElementById('issueNo').textContent = currentIssue;
+  const m = String(Math.floor(remain/60)).padStart(2,'0');
+  const s = String(remain%60).padStart(2,'0');
+  const cd = document.getElementById('countdown');
+  cd.textContent = isClosed ? '已封盘' : `${m}分 ${s}秒`;
+  cd.classList.toggle('closed', isClosed);
+  document.getElementById('scratchCountdown').textContent = `${m} 分 ${s} 秒`;
+  document.getElementById('scratchNextIssue').textContent = currentIssue;
+}
 
-function settleIssue(result){
-  for(const id in players){
-    const p = players[id];
-    let winTotal = 0;
-    const list = p.bets.filter(b=>b.issue===result.issue);
-    for(const bet of list){
-      let win=false;
-      if(bet.type==='特码') win = bet.num===result.sum;
-      else win = checkWin(bet.type,result,0);
-      if(win){
-        let r=rateOf(bet.type,bet.num);
-        if((result.sum===13||result.sum===14)&&['大','小','单','双'].includes(bet.type)) r=1.6;
-        winTotal += bet.amount*r;
+function renderLast(result){
+  if(!result) return;
+  document.getElementById('lastIssueNo').textContent = result.issue;
+  document.getElementById('lastBalls').innerHTML = `
+    ${ballHtml(result.a,'purple')}<span class="plus">+</span>
+    ${ballHtml(result.b,'purple')}<span class="plus">+</span>
+    ${ballHtml(result.c,'purple')}<span class="plus">=</span>
+    ${ballHtml(result.sum,result.color)}
+  `;
+  document.getElementById('lastResultTag').textContent = result.text;
+}
+
+function renderHistory(){
+  const list = document.getElementById('historyList');
+  list.innerHTML = history.map((it,idx)=>`
+    <div class="history-item">
+      <div class="no">第 ${it.issue} 期</div>
+      <div class="balls">
+        ${ballHtml(it.a,'purple')}<span class="plus">+</span>
+        ${ballHtml(it.b,'purple')}<span class="plus">+</span>
+        ${ballHtml(it.c,'purple')}<span class="plus">=</span>
+        ${ballHtml(it.sum,it.color)}
+      </div>
+      <div class="res">${it.text}</div>
+    </div>
+  `).join('');
+}
+
+function toggleHistory(){
+  document.getElementById('historyList').classList.toggle('open');
+  document.getElementById('historyArrow').classList.toggle('open');
+}
+
+function addMsg(msg){
+  const chatArea = document.getElementById('chatArea');
+  const div=document.createElement('div');
+  div.className='msg';
+  div.innerHTML=`
+    <div class="avatar">${(msg.name||'玩').slice(0,1)}</div>
+    <div class="msg-body">
+      <div class="msg-meta"><span class="${msg.customer?'customer-name':''}">${msg.name}</span> ${nowTime()} <span class="vip">${msg.vip||''}</span></div>
+      <div class="bubble">${msg.content}</div>
+    </div>
+  `;
+  chatArea.appendChild(div);
+  chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function renderRecords(tab='today'){
+  const list = document.getElementById('recordList');
+  if(!myRecords.length){ list.innerHTML = '<div class="empty-tip">没有任何投注信息</div>'; return; }
+  list.innerHTML = myRecords.map(r=>{
+    let drawHtml = '';
+    let statusHtml = '';
+    if(!r.settled){
+      statusHtml = `<span class="settle-pending">待结算</span>`;
+    }else{
+      const draw = r.draw;
+      if(draw){
+        drawHtml = `<div class="record-draw"><span>开奖号码</span><span>${ballHtml(draw.a,'purple')} + ${ballHtml(draw.b,'purple')} + ${ballHtml(draw.c,'purple')} = ${ballHtml(draw.sum,draw.color)} ${draw.text}</span></div>`;
+      }
+      if(r.win > 0){
+        statusHtml = `<span class="settle-green">已结算 ¥+${r.win.toFixed(2)}</span>`;
+      }else{
+        statusHtml = `<span class="settle-red">已结算 ¥-${r.total.toFixed(2)}</span>`;
       }
     }
-    if(winTotal>0) p.points += winTotal;
-    p.bets = p.bets.filter(b=>b.issue!==result.issue);
-    for(const r of p.records){
-      if(r.issue===result.issue&&!r.settled){ r.settled=true; r.win=winTotal; r.draw=result; break; }
-    }
-    io.to(id).emit('playerUpdate',{points:p.points,records:p.records});
-  }
-
-  fakePool.forEach(fp=>{
-    if(fp.pts<=3) fp.pts += 20;
-    if(Math.random()<0.65){
-      const type=['大','小','单','双','大单','小单','大双','小双'][Math.floor(Math.random()*8)];
-      const amount=Math.floor(Math.random()*Math.min(120,fp.pts))+3;
-      fp.pts-=amount;
-      if(checkWin(type,result,0)) fp.pts += amount*rateOf(type);
-    }
-  });
+    return `
+      <div class="record-item">
+        <div class="record-top"><span>加拿大 28 第 ${r.issue} 期</span><span>${r.time}</span></div>
+        <div class="record-bet"><span>${r.betText}</span><span>¥${r.total.toFixed(2)}</span></div>
+        ${drawHtml}
+        <div class="record-bottom"><span>下注后积分: ¥${r.pointsAfter.toFixed(2)}</span>${statusHtml}</div>
+      </div>
+    `;
+  }).join('');
 }
 
-setInterval(()=>{
-  remain--;
-  if(remain===30&&!isClosed) io.emit('serverMsg',{name:'客服',vip:'VIP88',content:'距离封盘还有三十秒',customer:true});
-  if(remain<=10&&remain>0&&!isClosed){
-    isClosed=true;
-    io.emit('state',{remain,isClosed,currentIssue});
-    io.emit('serverMsg',{name:'客服',vip:'VIP88',content:'已封盘,封盘线下下注无效!',customer:true});
-  }
-  if(remain<=0){
-    const result = makeIssue(currentIssue);
-    settleIssue(result);
-    history.unshift(result);
-    if(history.length>60) history.pop();
-
-    const billRows = [];
-    fakePool.forEach(p=>{ if(p.pts>0) billRows.push({name:p.name,pts:Math.floor(p.pts)}); });
-    for(const id in players){
-      if(players[id].records.some(r=>r.issue===result.issue)) billRows.push({name:players[id].name,pts:Math.floor(players[id].points)});
-    }
-    billRows.sort((a,b)=>b.pts-a.pts);
-    let lines=[];
-    for(let i=0;i<billRows.length;i+=2){
-      const a=billRows[i], b=billRows[i+1];
-      let line = `${a.name}:${String(a.pts).padStart(6,'0')}`;
-      if(b) line += ` ${b.name}:${String(b.pts).padStart(6,'0')}`;
-      lines.push(line);
-    }
-    const billText = `第 ${currentIssue+1} 账单信息：\n[只发送上期有下注的用户]\n====================\n${lines.join('\n')}\n====================`;
-    chatLog.push({name:'客服',vip:'VIP88',content:billText,customer:true});
-    io.emit('serverMsg',{name:'客服',vip:'VIP88',content:billText,customer:true});
-
-    currentIssue++;
-    remain = 90;
-    isClosed = false;
-    io.emit('newIssue',{currentIssue,result,history});
-    io.emit('state',{remain,isClosed,currentIssue});
-    io.emit('serverMsg',{name:'客服',vip:'VIP88',content:'已开盘,可以进行下注',customer:true});
-  } else {
-    io.emit('tick',{remain,isClosed});
-  }
-},1000);
-
-io.on('connection', socket=>{
-  const id=socket.id;
-  players[id]={ name: fakePool[Math.floor(Math.random()*fakePool.length)].name + Math.floor(Math.random()*90+10), points:100, vip:'VIP1', bets:[], records:[] };
-
-  socket.emit('init',{ currentIssue,remain,isClosed,history, player:players[id], chatLog });
-
-  socket.on('bet',(data)=>{
-    if(isClosed) return;
-    const p=players[id];
-    const amount=Number(data.amount);
-    if(!amount||amount<=0||p.points<amount) return;
-    p.points-=amount;
-    p.bets.push({issue:currentIssue,type:data.type,num:data.num,amount});
-    const exists=p.records.find(r=>r.issue===currentIssue);
-    if(exists){ exists.betText += ' '+data.type+':'+amount; exists.total+=amount; exists.pointsAfter=p.points; }
-    else p.records.unshift({issue:currentIssue,time:new Date().toTimeString().slice(0,8),betText:data.type+':'+amount,total:amount,pointsAfter:p.points,settled:false,win:0});
-    socket.emit('playerUpdate',{points:p.points,records:p.records});
+function renderTrend(){
+  const table = document.getElementById('trendTable');
+  let html = `<tr><th>期号</th><th>值</th><th>大</th><th>小</th><th>单</th><th>双</th><th>大单</th><th>小单</th><th>大双</th><th>小双</th></tr>`;
+  history.slice(0, 15).forEach(it=>{
+    html += `
+      <tr>
+        <td>${it.issue}</td><td>${it.sum}</td>
+        <td>${it.big ? '<span class="t-circle t-red">大</span>' : ''}</td>
+        <td>${!it.big ? '<span class="t-circle t-blue">小</span>' : ''}</td>
+        <td>${it.odd ? '<span class="t-circle t-blue">单</span>' : ''}</td>
+        <td>${!it.odd ? '<span class="t-circle t-red">双</span>' : ''}</td>
+        <td>${it.big && it.odd ? '<span class="t-pill t-red">大单</span>' : ''}</td>
+        <td>${!it.big && it.odd ? '<span class="t-pill t-blue">小单</span>' : ''}</td>
+        <td>${it.big && !it.odd ? '<span class="t-pill t-red">大双</span>' : ''}</td>
+        <td>${!it.big && !it.odd ? '<span class="t-pill t-blue">小双</span>' : ''}</td>
+      </tr>
+    `;
   });
+  table.innerHTML = html;
+}
 
-  socket.on('chat',(text)=>{
-    const p=players[id];
-    const msg={name:p.name,vip:p.vip,content:text,customer:false};
-    chatLog.push(msg); if(chatLog.length>100) chatLog.shift();
-    io.emit('serverMsg',msg);
+/* 刮奖 */
+let scratchCanvas, scratchCtx, scratching = false;
+function openScratch(){
+  const it = history[0];
+  if(!it) return;
+  document.getElementById('scratchIssue').textContent = it.issue;
+  document.getElementById('scratchNextIssue').textContent = currentIssue;
+  document.getElementById('scratchResult').innerHTML = `
+    ${ballHtml(it.a,'purple')}<span class="plus">+</span>
+    ${ballHtml(it.b,'purple')}<span class="plus">+</span>
+    ${ballHtml(it.c,'purple')}<span class="plus">=</span>
+    ${ballHtml(it.sum,it.color)}
+    <span class="scratch-tag">${it.text}</span>
+  `;
+  showPage('pageScratch');
+  setTimeout(initScratchCanvas, 80);
+}
+
+function initScratchCanvas(){
+  scratchCanvas = document.getElementById('scratchCanvas');
+  const rect = scratchCanvas.getBoundingClientRect();
+  scratchCanvas.width = rect.width * window.devicePixelRatio;
+  scratchCanvas.height = rect.height * window.devicePixelRatio;
+  scratchCtx = scratchCanvas.getContext('2d');
+  scratchCtx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  scratchCtx.globalCompositeOperation = 'source-over';
+  scratchCtx.fillStyle = '#e3e3e3';
+  scratchCtx.fillRect(0,0,rect.width,rect.height);
+  scratchCtx.fillStyle = '#888';
+  scratchCtx.font = 'bold 16px sans-serif';
+  scratchCtx.textAlign = 'center';
+  scratchCtx.textBaseline = 'middle';
+  scratchCtx.fillText('请刮涂层，祝君好运', rect.width/2, rect.height/2);
+  scratchCtx.globalCompositeOperation = 'destination-out';
+  scratchCtx.lineWidth = 40;
+  scratchCtx.lineCap = 'round';
+  scratchCtx.lineJoin = 'round';
+}
+
+function getCanvasPos(e){
+  const rect = scratchCanvas.getBoundingClientRect();
+  const touch = e.touches ? e.touches[0] : e;
+  return { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+}
+function startScratch(e){ e.preventDefault(); scratching = true; const p=getCanvasPos(e); scratchCtx.beginPath(); scratchCtx.moveTo(p.x,p.y); scratchCtx.stroke(); }
+function moveScratch(e){ if(!scratching) return; e.preventDefault(); const p=getCanvasPos(e); scratchCtx.lineTo(p.x,p.y); scratchCtx.stroke(); }
+function endScratch(){ scratching = false; }
+document.addEventListener('touchstart', e=>{ if(e.target.id==='scratchCanvas') startScratch(e); }, {passive:false});
+document.addEventListener('touchmove', e=>{ if(e.target.id==='scratchCanvas') moveScratch(e); }, {passive:false});
+document.addEventListener('touchend', endScratch);
+
+/* 面板 */
+const specialRates = {0:188,1:88,2:58,3:38,4:28,5:20,6:18,7:17,8:16,9:15,10:14,11:13,12:13,13:12,14:12,15:13,16:13,17:14,18:15,19:16,20:17,21:18,22:20,23:28,24:38,25:58,26:88,27:188};
+const betOptions = {
+  '查回': [{key:'查',label:'查',rate:''},{key:'回',label:'回',rate:''}],
+  '大小': [
+    {key:'大',label:'大',rate:'2'},{key:'小',label:'小',rate:'2'},
+    {key:'单',label:'单',rate:'2'},{key:'双',label:'双',rate:'2'},
+    {key:'大单',label:'大单',rate:'4.2'},{key:'小单',label:'小单',rate:'5'},
+    {key:'大双',label:'大双',rate:'5'},{key:'小双',label:'小双',rate:'4.2'}
+  ],
+  '形态': [
+    {key:'极大',label:'极大',rate:'15'},{key:'极小',label:'极小',rate:'15'},
+    {key:'豹子',label:'豹子',rate:'50'},{key:'顺子',label:'顺子',rate:'12'},
+    {key:'对子',label:'对子',rate:'3'}
+  ],
+  '特码': Object.keys(specialRates).map(n=>({key:'特码_'+n, num:parseInt(n,10), label:String(n), rate:String(specialRates[n])}))
+};
+let currentTab = '查回';
+const selectedBets = {};
+
+function renderBetGrid(){
+  const grid = document.getElementById('betGrid');
+  const opts = betOptions[currentTab] || [];
+  document.getElementById('panelTitle').textContent = currentTab;
+  grid.innerHTML = opts.map(o=>{
+    const cnt = selectedBets[o.key] || 0;
+    return `<div class="bet-item ${cnt>0?'selected':''}" onclick="toggleBet('${o.key}')"><span>${o.label}</span><span>${o.rate}</span>${cnt>0?`<span class="cnt">×${cnt}</span>`:''}</div>`;
+  }).join('');
+  document.getElementById('selectedCount').textContent = Object.values(selectedBets).reduce((a,b)=>a+b,0);
+}
+
+function toggleBet(key){
+  if(isClosed){ alert('已封盘，下注无效'); return; }
+  if(selectedBets[key]) delete selectedBets[key];
+  else selectedBets[key] = 1;
+  renderBetGrid();
+}
+function resetQuickBet(){
+  for(const k in selectedBets) delete selectedBets[k];
+  document.getElementById('betAmount').value = '';
+  renderBetGrid();
+}
+function closeBetPanel(){
+  resetQuickBet();
+  document.getElementById('betPanel').classList.remove('show');
+  document.getElementById('betOverlay').classList.remove('show');
+}
+function confirmQuickBet(){
+  if(isClosed){ alert('已封盘，下注无效'); closeBetPanel(); return; }
+  const amount = parseFloat(document.getElementById('betAmount').value);
+  if(!amount || amount <= 0){ alert('请输入元宝'); return; }
+  const keys = Object.keys(selectedBets);
+  if(!keys.length){ alert('请先点选项目'); return; }
+  const opts = betOptions[currentTab] || [];
+  for(const k of keys){
+    const opt = opts.find(o=>o.key===k);
+    if(opt && opt.num !== undefined){
+      socket.emit('bet', { type:'特码', num:opt.num, amount });
+    }else if(k==='查' || k==='回'){
+      socket.emit('chat', k==='查' ? '查分' : '回分');
+    }else{
+      socket.emit('bet', { type:k, amount });
+    }
+  }
+  closeBetPanel();
+}
+
+document.querySelectorAll('.bet-left div').forEach(el=>{
+  el.addEventListener('click', ()=>{
+    document.querySelectorAll('.bet-left div').forEach(x=>x.classList.remove('active'));
+    el.classList.add('active');
+    currentTab = el.dataset.tab;
+    resetQuickBet();
+    renderBetGrid();
   });
-
-  socket.on('disconnect',()=>{ delete players[id]; });
 });
 
-const PORT=process.env.PORT||8080;
-server.listen(PORT,()=>console.log('Server on '+PORT));
+document.getElementById('openBetPanel').addEventListener('click', ()=>{
+  if(isClosed){ alert('已封盘，下注无效'); return; }
+  renderBetGrid();
+  document.getElementById('betPanel').classList.add('show');
+  document.getElementById('betOverlay').classList.add('show');
+});
+
+document.getElementById('sendBtn').addEventListener('click', ()=>{
+  const val = document.getElementById('msgInput').value.trim();
+  if(!val) return;
+  const m = val.match(/^(大单|大双|小单|小双|极大|极小|豹子|顺子|对子|大|小|单|双)(\d+(?:\.\d+)?)$/);
+  if(m){ socket.emit('bet', { type:m[1], amount:parseFloat(m[2]) }); }
+  else socket.emit('chat', val);
+  document.getElementById('msgInput').value = '';
+});
+document.getElementById('msgInput').addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('sendBtn').click(); });
+
+/* Socket */
+socket.on('init', d=>{
+  currentIssue = d.currentIssue;
+  remain = d.remain;
+  isClosed = d.isClosed;
+  history = d.history || [];
+  points = d.player.points;
+  myName = d.player.name;
+  myRecords = d.player.records || [];
+  document.getElementById('homeName').textContent = myName;
+  document.getElementById('meName').textContent = myName;
+  document.getElementById('homeAvatar').textContent = myName.slice(0,1);
+  document.getElementById('meAvatar').textContent = myName.slice(0,1);
+  syncPoints();
+  renderCountdown();
+  renderLast(history[0]);
+  renderHistory();
+  (d.chatLog||[]).forEach(addMsg);
+});
+
+socket.on('tick', d=>{ remain = d.remain; isClosed = d.isClosed; renderCountdown(); });
+socket.on('state', d=>{ remain = d.remain; isClosed = d.isClosed; currentIssue = d.currentIssue; renderCountdown(); });
+socket.on('newIssue', d=>{
+  currentIssue = d.currentIssue;
+  remain = 90;
+  isClosed = false;
+  history = d.history || [];
+  renderCountdown();
+  renderLast(d.result);
+  renderHistory();
+});
+socket.on('playerUpdate', d=>{ points = d.points; myRecords = d.records || []; syncPoints(); });
+socket.on('serverMsg', msg=>{ addMsg(msg); });
+
+renderBetGrid();
+</script>
+</body>
+</html>
