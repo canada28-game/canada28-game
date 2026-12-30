@@ -445,11 +445,15 @@ function renderRecords(tab){
   }
   if(!filtered.length){ list.innerHTML='<div class="empty-tip">没有任何投注信息</div>'; return; }
   list.innerHTML=filtered.map(r=>{
+    const settled = r.settled || !!r.draw || Number(r.win||0)>0;
     let drawHtml='', status='';
-    if(!r.settled) status='<span class="settle-pending">待结算</span>';
+    if(!settled) status='<span class="settle-pending">待结算</span>';
     else{
       if(r.draw) drawHtml=`<div class="record-draw"><span>开奖号码</span><span>${ballHtml(r.draw.a,'purple')} + ${ballHtml(r.draw.b,'purple')} + ${ballHtml(r.draw.c,'purple')} = ${ballHtml(r.draw.sum,r.draw.color)} ${r.draw.text}</span></div>`;
-      status=r.win>0?`<span class="settle-green">已结算 ¥+${r.win.toFixed(2)}</span>`:`<span class="settle-red">已结算 ¥-${r.total.toFixed(2)}</span>`;
+      const net = Number(r.win||0) - Number(r.total||0);
+      status = net > 0
+        ? `<span class="settle-green">已结算 ¥+${net.toFixed(2)}</span>`
+        : `<span class="settle-red">已结算 ¥${net.toFixed(2)}</span>`;
     }
     return `<div class="record-item">
       <div class="record-top"><span>加拿大 28 第 ${r.issue} 期</span><span>${r.time}</span></div>
@@ -746,6 +750,7 @@ socket.on('state',d=>{ remain=d.remain; isClosed=d.isClosed; currentIssue=d.curr
 socket.on('newIssue',d=>{
   currentIssue=d.currentIssue; remain=90; isClosed=false; history=d.history||[];
   renderCountdown(); renderLast(d.result); renderHistory();
+  if(document.getElementById('pageRecord').classList.contains('active')) renderRecords(currentRecordTab);
 });
 socket.on('serverMsg',addMsg);
 
