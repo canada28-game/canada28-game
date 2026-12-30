@@ -1,9 +1,9 @@
 const express = require('express');
 const http = require('http');
+const https = require('https');
 const { Server } = require('socket.io');
 const path = require('path');
 const crypto = require('crypto');
-const https = require('https');
 const fs = require('fs');
 
 const app = express();
@@ -142,7 +142,8 @@ function saveData(){
     const data={
       users,
       pendingAuth,
-      pendingActions
+      pendingActions,
+      officialHistory: rooms.official.history
     };
     fs.writeFileSync(DATA_FILE, JSON.stringify(data), 'utf8');
   }catch(e){
@@ -159,6 +160,10 @@ function loadData(){
     if(data.users) users=data.users;
     if(Array.isArray(data.pendingAuth)) pendingAuth.push(...data.pendingAuth);
     if(Array.isArray(data.pendingActions)) pendingActions.push(...data.pendingActions);
+    if(Array.isArray(data.officialHistory)){
+      rooms.official.history = data.officialHistory;
+      rooms.official.lastOfficialIssue = data.officialHistory[0]?.issue || 0;
+    }
   }catch(e){
     console.log('loadData error', e.message);
   }
@@ -219,6 +224,77 @@ function adminPayload(){
   };
 }
 
+function httpsGetJson(url, cb){
+  const mod = url.startsWith('https') ? https : http;
+  const req = mod.get(url, { headers: { 'User-Agent':'Mozilla/5.0' } }, res=>{
+    let data='';
+    res.on('data', ch=>data+=ch);
+    res.on('end', ()=>{
+      try{ cb(null, JSON.parse(data)); }
+      catch(e){ cb(e); }
+    });
+  });
+  req.on('error', e=>cb(e));
+  req.setTimeout(8000, ()=>{ req.destroy(new Error('timeout')); });
+}
+
+function parseOfficialItem(item){
+  if(!item) return null;
+  const issue = Number(item.nbr || item.issue || item.qh || item.expect || item.period || 0);
+  let a,b,c;
+
+  if(item.num1!==undefined && item.num2!==undefined && item.num3!==undefined){
+    a=Number(item.num1); b=Number(item.num2); c=Number(item.num3);
+  }else if(item.a!==undefined && item.b!==undefined && item.c!==undefined){
+    a=Number(item.a); b=Number(item.b); c=Number(item.c);
+  }else if(item.number){
+    const nums=String(item.number).match(/\d+/g)||[];
+    a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
+  }else if(item.code){
+    const nums=String(item.code).match(/\d+/g)||[];
+    a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
+  }
+
+  if(!issue || Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) return null;
+  if(a>9 || b>9 || c>9) return null;
+  return makeIssueFromBalls(issue,a,b,c);
+}
+
+function mergeOfficialHistory(list){
+  const r=rooms.official;
+  if(!Array.isArray(list) || !list.length) return;
+  const map=new Map();
+  for(const it of r.history) map.set(it.issue, it);
+  for(const raw of list){
+    const parsed=parseOfficialItem(raw);
+    if(parsed) map.set(parsed.issue, parsed);
+  }
+  const merged=Array.from(map.values()).sort((x,y)=>y.issue-x.issue);
+  if(merged.length>5000) merged.length=5000;
+  r.history=merged;
+  if(r.history[0]) {
+    r.lastOfficialIssue=Math.max(r.lastOfficialIssue, r.history[0].issue);
+    r.currentIssue=r.history[0].issue+1;
+  }
+  saveData();
+  io.emit('officialHistorySync',{history:r.history,currentIssue:r.currentIssue,lastOfficialIssue:r.lastOfficialIssue});
+}
+
+function fetchOfficialHistory(){
+  httpsGetJson('https://pc2f.cc/api/history?limit=500', (err, data)=>{
+    if(!err && data){
+      const arr = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : (Array.isArray(data.list) ? data.list : []));
+      if(arr.length) mergeOfficialHistory(arr);
+    }
+  });
+  httpsGetJson('https://pc28.help/api/kj.json?nbr=500', (err, data)=>{
+    if(!err && data){
+      const arr = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
+      if(arr.length) mergeOfficialHistory(arr);
+    }
+  });
+}
+
 setInterval(()=>{
   const room = Math.random()<0.5 ? 'demo' : 'official';
   const r=rooms[room];
@@ -239,77 +315,71 @@ setInterval(()=>{
 
 function fetchOfficial(){
   const url='https://pc28.help/api/kj.json?nbr=1';
-  https.get(url, res=>{
-    let data='';
-    res.on('data',ch=>data+=ch);
-    res.on('end',()=>{
-      try{
-        const j=JSON.parse(data);
-        const latest = Array.isArray(j.data) ? j.data[0] : j;
-        if(!latest) return;
+  httpsGetJson(url, (err, j)=>{
+    if(err || !j) return;
+    try{
+      const latest = Array.isArray(j.data) ? j.data[0] : j;
+      if(!latest) return;
 
-        const issue = Number(latest.nbr || latest.issue || latest.qh || latest.expect || latest.period || 0);
-        let a,b,c;
+      const issue = Number(latest.nbr || latest.issue || latest.qh || latest.expect || latest.period || 0);
+      const parsed = parseOfficialItem(latest);
+      if(!issue || !parsed) return;
 
-        if(latest.num1!==undefined && latest.num2!==undefined && latest.num3!==undefined){
-          a=Number(latest.num1); b=Number(latest.num2); c=Number(latest.num3);
-        }else if(latest.a!==undefined && latest.b!==undefined && latest.c!==undefined){
-          a=Number(latest.a); b=Number(latest.b); c=Number(latest.c);
-        }else if(latest.number){
-          const nums=String(latest.number).match(/\d+/g)||[];
-          a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
-        }
+      const r=rooms.official;
+      const exists=r.history.find(h=>h.issue===issue);
 
-        if(!issue || Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) return;
+      if(!exists && issue > r.lastOfficialIssue){
+        r.lastOfficialIssue=issue;
+        const result=parsed;
+        r.history.unshift(result);
+        if(r.history.length>5000) r.history.pop();
+        r.currentIssue=issue+1;
+        r.remain=r.period;
+        r.endAt=Date.now()+r.period*1000;
+        r.isClosed=false;
+        saveData();
 
-        const r=rooms.official;
-        if(issue > r.lastOfficialIssue || r.history.length===0){
-          r.lastOfficialIssue=issue;
-          const result=makeIssueFromBalls(issue,a,b,c);
-          r.history.unshift(result);
-          if(r.history.length>200) r.history.pop();
+        settleRoom('official',result);
 
-          r.currentIssue=issue+1;
-          r.remain=r.period;
-          r.endAt=Date.now()+r.period*1000;
-          r.isClosed=false;
+        io.emit('newIssue',{
+          room:'official',
+          currentIssue:r.currentIssue,
+          remain:r.remain,
+          endAt:r.endAt,
+          result,
+          history:r.history
+        });
+        io.emit('state',{
+          room:'official',
+          remain:r.remain,
+          endAt:r.endAt,
+          isClosed:r.isClosed,
+          currentIssue:r.currentIssue
+        });
 
-          settleRoom('official',result);
-
-          io.emit('newIssue',{
-            room:'official',
-            currentIssue:r.currentIssue,
-            remain:r.remain,
-            endAt:r.endAt,
-            result,
-            history:r.history
-          });
-          io.emit('state',{
-            room:'official',
-            remain:r.remain,
-            endAt:r.endAt,
-            isClosed:r.isClosed,
-            currentIssue:r.currentIssue
-          });
-
-          pushMsg('official',{
-            name:'客服',
-            vip:'VIP88',
-            vipLevel:88,
-            content:`第 ${issue} 期\n${resultHtml(result)}`,
-            customer:true
-          });
-        }
-      }catch(e){
-        console.log('official fetch parse error', e.message);
+        pushMsg('official',{
+          name:'客服',
+          vip:'VIP88',
+          vipLevel:88,
+          content:`第 ${issue} 期\n${resultHtml(result)}`,
+          customer:true
+        });
+      } else if(!exists && r.history.length===0) {
+        r.history.unshift(parsed);
+        r.lastOfficialIssue=issue;
+        r.currentIssue=issue+1;
+        saveData();
       }
-    });
-  }).on('error',e=>{
-    console.log('official fetch error', e.message);
+    }catch(e){
+      console.log('official fetch parse error', e.message);
+    }
   });
 }
+
 setInterval(fetchOfficial, 5000);
 fetchOfficial();
+fetchOfficialHistory();
+setInterval(fetchOfficialHistory, 5*60*1000);
 
 function settleRoom(room,result){
   const r=rooms[room];
