@@ -55,15 +55,12 @@ function auth(){
   adminPass=document.getElementById('adminPass').value;
   socket.emit('adminAuth',{password:adminPass});
 }
-
 function approveAuth(username){
   socket.emit('adminApproveAuth',{password:adminPass,username});
 }
-
 function handleAction(id,approve){
   socket.emit('adminAction',{password:adminPass,id,approve});
 }
-
 function setResult(){
   socket.emit('adminSetResult',{
     password:adminPass,
@@ -80,20 +77,17 @@ socket.on('adminResult',d=>{
   renderAuth(d.pendingAuth||[]);
   renderActions(d.pendingActions||[]);
 });
-
 socket.on('adminUpdate',d=>{
   if(document.getElementById('panel').style.display==='block'){
     renderAuth(d.pendingAuth||[]);
     renderActions(d.pendingActions||[]);
   }
 });
-
 function renderAuth(list){
   const el=document.getElementById('pendingAuth');
   if(!list.length){ el.textContent='暂无'; return; }
   el.innerHTML=list.map(u=>`<div class="item"><span>${u}</span><button class="ok" onclick="approveAuth('${u}')">通过</button></div>`).join('');
 }
-
 function renderActions(list){
   const el=document.getElementById('pendingActions');
   if(!list.length){ el.textContent='暂无'; return; }
