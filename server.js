@@ -18,6 +18,8 @@ let plannedResult = null;
 const users = {};
 const sockets = {};
 let chatLog = [];
+const pendingAuth = [];    // 待审核注册
+const pendingActions = []; // 查分/回分待审核
 
 const ADMIN_PASS = 'admin123456';
 
@@ -95,7 +97,6 @@ function pushMsg(msg){
   if(chatLog.length>150) chatLog.shift();
   io.emit('serverMsg', msg);
 }
-
 function todayKey(ts){
   const d = ts ? new Date(ts) : new Date();
   return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
@@ -143,7 +144,7 @@ setInterval(()=>{
       }
       for(const sid in sockets){
         if(sockets[sid]===username){
-          io.to(sid).emit('playerUpdate',{points:p.points,records:p.records,player:{name:p.name,id:p.id,points:p.points,vip:p.vip,approved:p.approved}});
+          io.to(sid).emit('playerUpdate',{points:p.points,records:p.records,player:publicUser(p)});
         }
       }
     }
@@ -185,6 +186,18 @@ setInterval(()=>{
   }
 },1000);
 
+function publicUser(u){
+  return {name:u.name,id:u.id,points:u.points,vip:u.vip,approved:u.approved,avatar:u.avatar||''};
+}
+
+function vipFromRecharge(total){
+  if(total>=100 && total<300) return 'VIP2';
+  if(total>=300 && total<600) return 'VIP3';
+  if(total>=600 && total<1000) return 'VIP4';
+  if(total>=1000) return 'VIP5';
+  return 'VIP1';
+}
+
 io.on('connection', socket=>{
   socket.emit('initState',{currentIssue,remain,isClosed,history,chatLog});
 
@@ -194,9 +207,10 @@ io.on('connection', socket=>{
     const name=String(data.name||username).slice(0,12);
     if(!username||!password) return socket.emit('authResult',{ok:false,msg:'账号密码不能为空'});
     if(users[username]) return socket.emit('authResult',{ok:false,msg:'账号已存在'});
-    users[username]={ username, password:hash(password), name, id:Math.floor(10000+Math.random()*89999), points:100, vip:'VIP1', approved:false, bets:[], records:[] };
+    users[username]={ username, password:hash(password), name, id:Math.floor(10000+Math.random()*89999), points:100, vip:'VIP1', approved:false, rechargeTotal:0, avatar:'', bets:[], records:[] };
+    pendingAuth.push(username);
     socket.emit('authResult',{ok:true,msg:'注册成功，等待后台审核通过后登录'});
-    io.emit('adminUpdate',{pending:Object.values(users).filter(u=>!u.approved).map(u=>u.username)});
+    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions]});
   });
 
   socket.on('login',(data)=>{
@@ -208,8 +222,25 @@ io.on('connection', socket=>{
     if(!u.approved) return socket.emit('authResult',{ok:false,msg:'账号待后台审核通过'});
     sockets[socket.id]=username;
     socket.emit('authResult',{ok:true,msg:'登录成功'});
-    socket.emit('playerUpdate',{points:u.points,records:u.records,player:{name:u.name,id:u.id,points:u.points,vip:u.vip,approved:u.approved}});
+    socket.emit('playerUpdate',{points:u.points,records:u.records,player:publicUser(u)});
     pushMsg({name:'客服',vip:'VIP88',content:`欢迎 ${u.name}(ID:${u.id}) 进入房间`,customer:true});
+  });
+
+  socket.on('changeAvatar',(data)=>{
+    const username=sockets[socket.id];
+    if(!username) return;
+    const u=users[username];
+    u.avatar=String(data.avatar||'').slice(0,500000);
+    socket.emit('playerUpdate',{points:u.points,records:u.records,player:publicUser(u)});
+  });
+
+  socket.on('requestAction',(data)=>{
+    const username=sockets[socket.id];
+    if(!username) return;
+    const u=users[username];
+    pendingActions.push({id:Date.now()+Math.random(),username,name:u.name,type:data.type,amount:Number(data.amount)});
+    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions]});
+    pushMsg({name:'客服',vip:'VIP88',content:`@${u.name},${data.type} ${data.amount} 申请已提交，等待后台审核`,customer:true});
   });
 
   socket.on('bet',(data)=>{
@@ -229,7 +260,7 @@ io.on('connection', socket=>{
       p.records=p.records||[];
       p.records.unshift({issue:currentIssue,time:new Date().toTimeString().slice(0,8),dateKey:dk,betText:data.type+':'+amount,total:amount,pointsAfter:p.points,settled:false,win:0});
     }
-    socket.emit('playerUpdate',{points:p.points,records:p.records,player:{name:p.name,id:p.id,points:p.points,vip:p.vip,approved:p.approved}});
+    socket.emit('playerUpdate',{points:p.points,records:p.records,player:publicUser(p)});
     io.emit('serverMsg',{name:p.name,vip:p.vip,content:`${data.type}:${amount}`,customer:false,playerId:socket.id});
   });
 
@@ -237,22 +268,48 @@ io.on('connection', socket=>{
     const username=sockets[socket.id];
     if(!username) return;
     const p=users[username];
-    if(text==='查分' || text==='回分'){
-      pushMsg({name:'客服',vip:'VIP88',content:`@${p.name},${text}成功`,customer:true});
-    }else{
-      io.emit('serverMsg',{name:p.name,vip:p.vip,content:text,customer:false,playerId:socket.id});
-    }
+    io.emit('serverMsg',{name:p.name,vip:p.vip,content:text,customer:false,playerId:socket.id});
   });
 
   socket.on('adminAuth',(data)=>{
     if(String(data.password||'')!==ADMIN_PASS) return socket.emit('adminResult',{ok:false});
-    socket.emit('adminResult',{ok:true,pending:Object.values(users).filter(u=>!u.approved).map(u=>u.username)});
+    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions]});
   });
 
-  socket.on('adminApprove',(data)=>{
+  socket.on('adminApproveAuth',(data)=>{
     if(String(data.password||'')!==ADMIN_PASS) return;
     const u=users[data.username];
-    if(u){ u.approved=true; socket.emit('adminResult',{ok:true,pending:Object.values(users).filter(u=>!u.approved).map(u=>u.username)}); }
+    if(u){ u.approved=true; pendingAuth.splice(pendingAuth.indexOf(data.username),1); }
+    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions]});
+  });
+
+  socket.on('adminAction',(data)=>{
+    if(String(data.password||'')!==ADMIN_PASS) return;
+    const idx=pendingActions.findIndex(a=>a.id===data.id);
+    if(idx>=0){
+      const a=pendingActions[idx];
+      const u=users[a.username];
+      if(u){
+        if(a.type==='查分' && data.approve){
+          u.points += a.amount;
+          u.rechargeTotal = (u.rechargeTotal||0) + a.amount;
+          u.vip = vipFromRecharge(u.rechargeTotal);
+          pushMsg({name:'客服',vip:'VIP88',content:`@${u.name},查分 ${a.amount} 成功`,customer:true});
+        }else if(a.type==='回分' && data.approve){
+          u.points = Math.max(0, u.points - a.amount);
+          pushMsg({name:'客服',vip:'VIP88',content:`@${u.name},回分 ${a.amount} 成功`,customer:true});
+        }else{
+          pushMsg({name:'客服',vip:'VIP88',content:`@${u.name},${a.type} ${a.amount} 已拒绝`,customer:true});
+        }
+        for(const sid in sockets){
+          if(sockets[sid]===a.username){
+            io.to(sid).emit('playerUpdate',{points:u.points,records:u.records,player:publicUser(u)});
+          }
+        }
+      }
+      pendingActions.splice(idx,1);
+    }
+    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions]});
   });
 
   socket.on('adminSetResult',(data)=>{
