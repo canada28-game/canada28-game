@@ -32,7 +32,7 @@
   .bottom-nav div .icon{font-size:18px;margin-bottom:2px;}
   #pageMe{background:#fdf8f2;padding-bottom:62px;overflow-y:auto;}
   .me-top{padding:20px 14px 14px;text-align:center;}
-  .me-avatar{width:86px;height:86px;border-radius:50%;margin:0 auto 8px;background:#fff;border:2px solid #f3d6b5;display:flex;align-items:center;justify-content:center;font-size:36px;overflow:hidden;position:relative;}
+  .me-avatar{width:86px;height:86px;border-radius:50%;margin:0 auto 8px;background:#fff;border:2px solid #f3d6b5;display:flex;align-items:center;justify-content:center;font-size:36px;overflow:hidden;}
   .me-avatar img{width:100%;height:100%;object-fit:cover;}
   .me-name{font-size:20px;font-weight:bold;color:#333;}
   .me-vip-line{margin-top:8px;display:flex;align-items:center;justify-content:center;gap:10px;}
@@ -41,7 +41,7 @@
   .growth-card{margin:0 12px 12px;background:#fff8ef;border:1px solid #f5d6b0;border-radius:12px;padding:14px;}
   .growth-head{display:flex;justify-content:space-between;font-size:14px;color:#5d4037;margin-bottom:8px;font-weight:bold;}
   .growth-bar{height:12px;background:#e5e5e5;border-radius:6px;overflow:hidden;margin-bottom:12px;}
-  .growth-fill{height:100%;width:16.75%;background:linear-gradient(90deg,#ff8a3d,#f4511e);}
+  .growth-fill{height:100%;width:0%;background:linear-gradient(90deg,#ff8a3d,#f4511e);}
   .growth-mid{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#666;margin-bottom:10px;}
   .growth-mid .vip7{background:linear-gradient(90deg,#b388ff,#7c4dff);color:#fff;padding:3px 12px;border-radius:6px;font-weight:bold;}
   .growth-total{text-align:right;color:#999;font-size:12px;margin-bottom:10px;}
@@ -260,11 +260,10 @@
   <div class="chat-area" id="chatArea"></div>
 
   <div class="float-menu">
-    <div class="float-btn fb-green" onclick="requestAction('查分')">查分</div>
     <div class="float-btn fb-purple" onclick="showPage('pageRecord')">核对</div>
     <div class="float-btn fb-brown" onclick="showPage('pageTrend')">走势</div>
     <div class="float-btn fb-red" onclick="openScratch()">睇牌</div>
-    <div class="float-btn fb-pink" onclick="showPage('pageHome')">返回</div>
+    <div class="float-btn fb-green" onclick="showPage('pageHome')">返回</div>
   </div>
 
   <div class="bottom-bar">
@@ -308,12 +307,13 @@
 <div class="bet-panel" id="betPanel">
   <div class="bet-top">
     <div class="bet-left">
-      <div class="active" data-tab="大小">大小</div>
+      <div class="active" data-tab="查回">查回</div>
+      <div data-tab="大小">大小</div>
       <div data-tab="形态">形态</div>
       <div data-tab="特码">特码</div>
     </div>
     <div class="bet-right">
-      <div class="bet-title" id="panelTitle">大小</div>
+      <div class="bet-title" id="panelTitle">查回</div>
       <div class="bet-sub">已选 <span id="selectedCount">0</span> 注</div>
       <div class="bet-grid" id="betGrid"></div>
     </div>
@@ -333,15 +333,15 @@
 const socket = io();
 let points=0, currentIssue=0, remain=90, isClosed=false;
 let history=[], myRecords=[], myName='', myId=0, myVip='VIP1', myAvatar='', rechargeTotal=0;
-let currentTab='大小', selectedBets={};
+let currentTab='查回', selectedBets={};
 let currentRecordTab='today';
 
 function syncPoints(){
   const str=Number(points).toFixed(2);
-  document.getElementById('pointsVal').textContent=str;
-  document.getElementById('homePoints').textContent=str;
-  document.getElementById('walletPoints').textContent=str;
-  document.getElementById('mePoints').textContent=str;
+  ['pointsVal','homePoints','walletPoints','mePoints'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el) el.textContent=str;
+  });
 }
 function ballHtml(n,cls){ return `<span class="ball ${cls}">${n}</span>`; }
 
@@ -389,7 +389,6 @@ function renderHistory(){
     </div>
   `).join('');
 }
-
 function toggleHistory(){
   document.getElementById('historyList').classList.toggle('open');
   document.getElementById('historyArrow').classList.toggle('open');
@@ -397,7 +396,7 @@ function toggleHistory(){
 
 function addMsg(msg){
   const area=document.getElementById('chatArea');
-  const atBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 40;
+  const atBottom=area.scrollHeight-area.scrollTop-area.clientHeight<40;
   const div=document.createElement('div');
   div.className='msg'+(msg.playerId===socket.id?' self':'');
   div.innerHTML=`
@@ -436,7 +435,6 @@ function renderRecords(tab){
     </div>`;
   }).join('');
 }
-
 function switchRecordTab(tab,el){
   currentRecordTab=tab;
   document.querySelectorAll('.tabs div').forEach(x=>x.classList.remove('active'));
@@ -463,11 +461,9 @@ function renderTrend(){
   table.innerHTML=html;
 }
 
-/* 刮奖 */
 let scratchCanvas, scratchCtx, scratching=false;
 function openScratch(){
-  const it=history[0];
-  if(!it) return;
+  const it=history[0]; if(!it) return;
   document.getElementById('scratchIssue').textContent=it.issue;
   document.getElementById('scratchResult').innerHTML=`
     ${ballHtml(it.a,'purple')}<span class="plus">+</span>
@@ -514,9 +510,9 @@ document.addEventListener('mousedown',e=>{ if(e.target.id==='scratchCanvas') sta
 document.addEventListener('mousemove',moveScratch);
 document.addEventListener('mouseup',endScratch);
 
-/* 面板 */
 const specialRates={0:188,1:88,2:58,3:38,4:28,5:20,6:18,7:17,8:16,9:15,10:14,11:13,12:13,13:12,14:12,15:13,16:13,17:14,18:15,19:16,20:17,21:18,22:20,23:28,24:38,25:58,26:88,27:188};
 const betOptions={
+  '查回':[{key:'查',label:'查',rate:''},{key:'回',label:'回',rate:''}],
   '大小':[{key:'大',label:'大',rate:'2'},{key:'小',label:'小',rate:'2'},{key:'单',label:'单',rate:'2'},{key:'双',label:'双',rate:'2'},{key:'大单',label:'大单',rate:'4.2'},{key:'小单',label:'小单',rate:'5'},{key:'大双',label:'大双',rate:'5'},{key:'小双',label:'小双',rate:'4.2'}],
   '形态':[{key:'极大',label:'极大',rate:'15'},{key:'极小',label:'极小',rate:'15'},{key:'豹子',label:'豹子',rate:'50'},{key:'顺子',label:'顺子',rate:'12'},{key:'对子',label:'对子',rate:'3'}],
   '特码':Object.keys(specialRates).map(n=>({key:'特码_'+n,num:parseInt(n,10),label:String(n),rate:String(specialRates[n])}))
@@ -534,14 +530,18 @@ function renderBetGrid(){
 function toggleBet(key){ if(isClosed) return alert('已封盘'); selectedBets[key]=selectedBets[key]?selectedBets[key]+1:1; renderBetGrid(); }
 function resetQuickBet(){ selectedBets={}; document.getElementById('betAmount').value=''; renderBetGrid(); }
 function closeBetPanel(){ resetQuickBet(); document.getElementById('betPanel').classList.remove('show'); document.getElementById('betOverlay').classList.remove('show'); }
+
 function confirmQuickBet(){
-  if(isClosed){ alert('已封盘'); closeBetPanel(); return; }
   const amount=parseFloat(document.getElementById('betAmount').value);
   if(!amount||amount<=0) return alert('请输入金额');
   const keys=Object.keys(selectedBets);
   if(!keys.length) return alert('请选择项目');
+  const opts=betOptions[currentTab]||[];
   keys.forEach(k=>{
-    const opt=(betOptions[currentTab]||[]).find(o=>o.key===k);
+    const opt=opts.find(o=>o.key===k);
+    if(k==='查'){ socket.emit('requestAction',{type:'查分',amount}); return; }
+    if(k==='回'){ socket.emit('requestAction',{type:'回分',amount}); return; }
+    if(isClosed){ alert('已封盘'); return; }
     if(opt&&opt.num!==undefined) socket.emit('bet',{type:'特码',num:opt.num,amount});
     else socket.emit('bet',{type:k,amount});
   });
@@ -558,7 +558,6 @@ document.querySelectorAll('.bet-left div').forEach(el=>{
   });
 });
 document.getElementById('openBetPanel').addEventListener('click',()=>{
-  if(isClosed) return alert('已封盘');
   renderBetGrid();
   document.getElementById('betPanel').classList.add('show');
   document.getElementById('betOverlay').classList.add('show');
@@ -574,16 +573,9 @@ document.getElementById('sendBtn').addEventListener('click',()=>{
 });
 document.getElementById('msgInput').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('sendBtn').click(); });
 
-function requestAction(type){
-  const amt=parseFloat(prompt(type+'金额：','100'));
-  if(!amt||amt<=0) return;
-  socket.emit('requestAction',{type,amount:amt});
-}
-
 function pickAvatar(){ document.getElementById('avatarFile').click(); }
 function onAvatarSelected(e){
-  const file=e.target.files[0];
-  if(!file) return;
+  const file=e.target.files[0]; if(!file) return;
   const reader=new FileReader();
   reader.onload=()=>{
     const img=new Image();
@@ -591,8 +583,7 @@ function onAvatarSelected(e){
       const canvas=document.createElement('canvas');
       canvas.width=96; canvas.height=96;
       canvas.getContext('2d').drawImage(img,0,0,96,96);
-      const data=canvas.toDataURL('image/jpeg',0.7);
-      socket.emit('changeAvatar',{avatar:data});
+      socket.emit('changeAvatar',{avatar:canvas.toDataURL('image/jpeg',0.7)});
     };
     img.src=reader.result;
   };
@@ -602,7 +593,7 @@ function onAvatarSelected(e){
 function renderPlayer(p){
   if(!p) return;
   myName=p.name; myId=p.id; myVip=p.vip||'VIP1'; myAvatar=p.avatar||'';
-  rechargeTotal=p.rechargeTotal||rechargeTotal;
+  if(p.rechargeTotal!==undefined) rechargeTotal=p.rechargeTotal;
   document.getElementById('mainName').textContent=`${myName} ID:${myId}`;
   document.getElementById('homeName').textContent=myName;
   document.getElementById('homeId').textContent=myId;
@@ -619,20 +610,30 @@ function renderPlayer(p){
     document.getElementById('meAvatar').textContent=myName.slice(0,1);
   }
   document.getElementById('rechargeTotal').textContent=rechargeTotal;
-  const levels=[0,100,300,600,1000];
   let next=100;
+  if(rechargeTotal>=300) next=600;
+  if(rechargeTotal>=600) next=1000;
   if(rechargeTotal>=1000) next=1000;
-  else if(rechargeTotal>=600) next=1000;
-  else if(rechargeTotal>=300) next=600;
-  else if(rechargeTotal>=100) next=300;
   const pct=Math.min(100,Math.floor(rechargeTotal/next*100));
   document.getElementById('growthPct').textContent=pct+'%';
   document.getElementById('growthFill').style.width=pct+'%';
-  document.getElementById('nextVipText').textContent=`查分累计升 ${myVip==='VIP1'?'VIP2':myVip.replace('VIP','VIP')}`;
 }
 
-function doLogin(){ socket.emit('login',{username:document.getElementById('authUser').value,password:document.getElementById('authPass').value}); }
-function doRegister(){ socket.emit('register',{username:document.getElementById('authUser').value,password:document.getElementById('authPass').value,name:document.getElementById('authName').value}); }
+function doLogin(){
+  const u=document.getElementById('authUser').value;
+  const p=document.getElementById('authPass').value;
+  localStorage.setItem('c28_user',u);
+  localStorage.setItem('c28_pass',p);
+  socket.emit('login',{username:u,password:p});
+}
+function doRegister(){
+  socket.emit('register',{username:document.getElementById('authUser').value,password:document.getElementById('authPass').value,name:document.getElementById('authName').value});
+}
+
+const savedUser=localStorage.getItem('c28_user');
+const savedPass=localStorage.getItem('c28_pass');
+if(savedUser) document.getElementById('authUser').value=savedUser;
+if(savedPass) document.getElementById('authPass').value=savedPass;
 
 socket.on('initState',d=>{
   currentIssue=d.currentIssue; remain=d.remain; isClosed=d.isClosed;
@@ -645,8 +646,7 @@ socket.on('authResult',d=>{
   if(d.ok && d.msg==='登录成功') document.getElementById('authMask').style.display='none';
 });
 socket.on('playerUpdate',d=>{
-  points=d.points;
-  myRecords=d.records||[];
+  points=d.points; myRecords=d.records||[];
   if(d.player) renderPlayer(d.player);
   syncPoints();
   if(document.getElementById('pageRecord').classList.contains('active')) renderRecords(currentRecordTab);
