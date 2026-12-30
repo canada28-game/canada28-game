@@ -20,6 +20,7 @@ const sockets = {};
 let chatLog = [];
 const pendingAuth = [];
 const pendingActions = [];
+const realBetsLog = [];
 
 const ADMIN_PASS = 'admin123456';
 
@@ -212,7 +213,7 @@ io.on('connection', socket=>{
     users[username]={ username, password:hash(password), name, id:Math.floor(10000+Math.random()*89999), points:100, vip:'VIP1', approved:false, rechargeTotal:0, avatar:'', bets:[], records:[] };
     pendingAuth.push(username);
     socket.emit('authResult',{ok:true,msg:'注册成功，等待后台审核通过后登录'});
-    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions]});
+    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
   });
 
   socket.on('login',(data)=>{
@@ -240,7 +241,7 @@ io.on('connection', socket=>{
     const u=users[username];
     const id=String(Date.now())+Math.random().toString(36).slice(2,6);
     pendingActions.push({id,username,name:u.name,type:data.type,amount:Number(data.amount)});
-    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions]});
+    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
     pushMsg({name:'客服',vip:'VIP88',content:`@${u.name},${data.type} ${data.amount} 申请已提交，等待后台审核`,customer:true});
   });
 
@@ -262,6 +263,9 @@ io.on('connection', socket=>{
     }
     emitPlayerUpdate(username);
     io.emit('serverMsg',{name:p.name,vip:p.vip,content:`${data.type}:${amount}`,customer:false,playerId:socket.id});
+    realBetsLog.unshift({name:p.name,id:p.id,issue:currentIssue,type:data.type,num:data.num,amount,time:new Date().toTimeString().slice(0,8)});
+    if(realBetsLog.length>200) realBetsLog.pop();
+    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
   });
 
   socket.on('chat',(text)=>{
@@ -272,14 +276,14 @@ io.on('connection', socket=>{
 
   socket.on('adminAuth',(data)=>{
     if(String(data.password||'')!==ADMIN_PASS) return socket.emit('adminResult',{ok:false});
-    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions]});
+    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions],realBets:[...realBetsLog]});
   });
 
   socket.on('adminApproveAuth',(data)=>{
     if(String(data.password||'')!==ADMIN_PASS) return;
     const u=users[data.username];
     if(u){ u.approved=true; const i=pendingAuth.indexOf(data.username); if(i>=0) pendingAuth.splice(i,1); }
-    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions]});
+    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions],realBets:[...realBetsLog]});
   });
 
   socket.on('adminAction',(data)=>{
@@ -304,7 +308,7 @@ io.on('connection', socket=>{
       }
       pendingActions.splice(idx,1);
     }
-    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions]});
+    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions],realBets:[...realBetsLog]});
   });
 
   socket.on('adminSetResult',(data)=>{
