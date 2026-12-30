@@ -423,6 +423,7 @@ function showPage(id){
   if(id==='pageRecord') renderRecords(currentRecordTab);
   if(id==='pageTrend') renderTrend();
   if(id==='pageMain' || id==='pageOfficial'){
+    renderCountdown(); renderLast(R().history[0]); renderHistory();
     setTimeout(()=>{
       const area=document.getElementById(R().els.chat);
       if(area) area.scrollTop=area.scrollHeight;
@@ -441,11 +442,7 @@ function renderCountdown(){
   const cd=document.getElementById(r.els.countdown);
   cd.textContent=r.isClosed?'已封盘':`${m}分 ${s}秒`;
   cd.classList.toggle('closed',r.isClosed);
-  if(currentRoom==='official' && document.getElementById('scratchCountdown')){
-    document.getElementById('scratchCountdown').textContent=`${m} 分 ${s} 秒`;
-    document.getElementById('scratchNextIssue').textContent=r.currentIssue;
-  }
-  if(currentRoom==='demo' && document.getElementById('scratchCountdown')){
+  if(document.getElementById('scratchCountdown')){
     document.getElementById('scratchCountdown').textContent=`${m} 分 ${s} 秒`;
     document.getElementById('scratchNextIssue').textContent=r.currentIssue;
   }
@@ -453,7 +450,11 @@ function renderCountdown(){
 
 function renderLast(res){
   const r=R();
-  if(!res){ document.getElementById(r.els.lastBalls).innerHTML=''; document.getElementById(r.els.lastTag).textContent=''; return; }
+  if(!res){
+    document.getElementById(r.els.lastBalls).innerHTML='';
+    document.getElementById(r.els.lastTag).textContent='';
+    return;
+  }
   document.getElementById(r.els.lastIssue).textContent=res.issue;
   document.getElementById(r.els.lastBalls).innerHTML=`
     ${ballHtml(res.a,'purple')}<span class="plus">+</span>
@@ -847,8 +848,16 @@ socket.on('initState',d=>{
     const r=rooms[room];
     r.currentIssue=src.currentIssue; r.remain=src.remain; r.isClosed=src.isClosed;
     r.history=src.history||[];
-    if(currentRoom===room){
-      renderCountdown(); renderLast(r.history[0]); renderHistory();
+    const els=r.els;
+    if(r.history[0]){
+      document.getElementById(els.lastIssue).textContent=r.history[0].issue;
+      document.getElementById(els.lastBalls).innerHTML=`
+        ${ballHtml(r.history[0].a,'purple')}<span class="plus">+</span>
+        ${ballHtml(r.history[0].b,'purple')}<span class="plus">+</span>
+        ${ballHtml(r.history[0].c,'purple')}<span class="plus">=</span>
+        ${ballHtml(r.history[0].sum,r.history[0].color)}
+      `;
+      document.getElementById(els.lastTag).textContent=r.history[0].text;
     }
   });
   const activeEl=document.querySelector('.page.active');
