@@ -339,6 +339,7 @@ let points=0, currentIssue=0, remain=90, isClosed=false;
 let history=[], myRecords=[], myName='', myId=0, myVip='VIP1', myVipLevel=1, myAvatar='', rechargeTotal=0;
 let currentTab='查回', selectedBets={};
 let currentRecordTab='today';
+let submitting=false;
 
 function syncPoints(){
   const str=Number(points).toFixed(2);
@@ -386,7 +387,8 @@ function renderLast(res){
 }
 
 function renderHistory(){
-  document.getElementById('historyList').innerHTML=history.map(it=>`
+  const list=history.slice(1);
+  document.getElementById('historyList').innerHTML=list.map(it=>`
     <div class="history-item">
       <div class="no">第 ${it.issue} 期</div>
       <div class="balls">
@@ -550,7 +552,7 @@ function renderBetGrid(){
   document.getElementById('selectedCount').textContent=Object.values(selectedBets).reduce((a,b)=>a+b,0);
 }
 function toggleBet(key){
-  if(currentTab!=='查回' && isClosed){ alert('已封盘'); return; }
+  if(currentTab!=='查回' && isClosed){ alert('已封盘无法下注'); return; }
   if(selectedBets[key]) delete selectedBets[key];
   else selectedBets[key]=1;
   renderBetGrid();
@@ -566,19 +568,22 @@ function cancelCurrentBets(){
 }
 
 function confirmQuickBet(){
+  if(submitting) return;
   const amount=parseFloat(document.getElementById('betAmount').value);
   if(!amount||amount<=0) return alert('请输入金额');
   const keys=Object.keys(selectedBets);
   if(!keys.length) return alert('请选择项目');
   const opts=betOptions[currentTab]||[];
+  submitting=true;
   keys.forEach(k=>{
     const opt=opts.find(o=>o.key===k);
     if(k==='查'){ socket.emit('requestAction',{type:'查分',amount}); return; }
     if(k==='回'){ socket.emit('requestAction',{type:'回分',amount}); return; }
-    if(isClosed){ alert('已封盘'); return; }
+    if(isClosed){ alert('已封盘无法下注'); return; }
     if(opt&&opt.num!==undefined) socket.emit('bet',{type:'特码',num:opt.num,amount});
     else socket.emit('bet',{type:k,amount});
   });
+  setTimeout(()=>{ submitting=false; },300);
   closeBetPanel();
 }
 
@@ -609,8 +614,10 @@ document.getElementById('sendBtn').addEventListener('click',()=>{
     return;
   }
   const betMatch=val.match(/^(大单|大双|小单|小双|极大|极小|豹子|顺子|对子|大|小|单|双)\s*(\d+(?:\.\d+)?)$/);
-  if(betMatch) socket.emit('bet',{type:betMatch[1],amount:parseFloat(betMatch[2])});
-  else socket.emit('chat',val);
+  if(betMatch){
+    if(isClosed){ alert('已封盘无法下注'); return; }
+    socket.emit('bet',{type:betMatch[1],amount:parseFloat(betMatch[2])});
+  }else socket.emit('chat',val);
   document.getElementById('msgInput').value='';
 });
 document.getElementById('msgInput').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('sendBtn').click(); });
