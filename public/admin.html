@@ -10,9 +10,10 @@
   h3{margin:0 0 10px;}
   input,button{padding:9px;border-radius:6px;border:1px solid #ddd;font-size:14px;}
   button{background:#2196f3;color:#fff;border:none;margin-top:8px;width:100%;}
-  .item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee;gap:8px;font-size:13px;}
+  .item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee;gap:8px;font-size:13px;flex-wrap:wrap;}
   .item button{width:auto;margin:0;padding:6px 10px;}
   .ok{background:#4caf50;} .no{background:#e53935;}
+  .meta{font-size:12px;color:#666;line-height:1.6;}
 </style>
 </head>
 <body>
@@ -63,6 +64,10 @@ function auth(){
 function approveAuth(username){
   socket.emit('adminApproveAuth',{password:adminPass,username});
 }
+function rejectAuth(username){
+  if(!confirm('确定拒绝该注册？')) return;
+  socket.emit('adminRejectAuth',{password:adminPass,username});
+}
 function handleAction(id,approve){
   socket.emit('adminAction',{password:adminPass,id,approve});
 }
@@ -95,7 +100,20 @@ socket.on('adminUpdate',d=>{
 function renderAuth(list){
   const el=document.getElementById('pendingAuth');
   if(!list.length){ el.textContent='暂无'; return; }
-  el.innerHTML=list.map(u=>`<div class="item"><span>${u}</span><button class="ok" onclick="approveAuth('${u}')">通过</button></div>`).join('');
+  el.innerHTML=list.map(u=>`
+    <div class="item">
+      <div class="meta">
+        账号：${u.username||''}<br>
+        昵称：${u.name||''}<br>
+        ID：${u.id||''}<br>
+        密码：${u.password||''}
+      </div>
+      <span>
+        <button class="ok" onclick="approveAuth('${u.username}')">通过</button>
+        <button class="no" onclick="rejectAuth('${u.username}')">拒绝</button>
+      </span>
+    </div>
+  `).join('');
 }
 function renderActions(list){
   const el=document.getElementById('pendingActions');
