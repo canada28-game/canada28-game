@@ -117,7 +117,8 @@ const rooms = {
     fakeBets:[],
     period:90,
     closeAt:15,
-    official:false
+    official:false,
+    forcedResult:null
   },
   official: {
     key:'official',
@@ -531,7 +532,14 @@ setInterval(()=>{
     }
   }
   if(r.remain<=0){
-    const result=makeRandomIssue(r.currentIssue);
+    let result;
+    if(r.forcedResult){
+      const fr=r.forcedResult;
+      r.forcedResult=null;
+      result=makeIssueFromBalls(r.currentIssue, fr.a, fr.b, fr.c);
+    }else{
+      result=makeRandomIssue(r.currentIssue);
+    }
     r.history.unshift(result);
     if(r.history.length>200) r.history.pop();
     settleRoom(room,result);
@@ -748,7 +756,9 @@ io.on('connection', socket=>{
 
   socket.on('adminSetResult',(data)=>{
     if(String(data.password||'')!==ADMIN_PASS) return;
-    rooms.demo.forcedResult={a:Number(data.a),b:Number(data.b),c:Number(data.c)};
+    const a=Number(data.a), b=Number(data.b), c=Number(data.c);
+    if([a,b,c].some(x=>Number.isNaN(x)||x<0||x>9)) return;
+    rooms.demo.forcedResult={a,b,c};
   });
 
   socket.on('disconnect',()=>{ delete sockets[socket.id]; });
