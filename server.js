@@ -159,14 +159,14 @@ setInterval(()=>{
 setInterval(()=>{
   remain--;
 
-  if(remain===15 && !isClosed){
-    pushMsg({name:'客服',vip:'VIP88',vipLevel:88,content:'距离封盘还有十五秒',customer:true});
+  if(remain===30 && !isClosed){
+    pushMsg({name:'客服',vip:'VIP88',vipLevel:88,content:'距离封盘还剩30秒',customer:true});
   }
 
   if(remain<=15 && remain>0 && !isClosed){
     isClosed=true;
     io.emit('state',{remain,isClosed,currentIssue});
-    pushMsg({name:'客服',vip:'VIP88',vipLevel:88,content:'已封盘,封盘线下下注无效!',customer:true});
+    pushMsg({name:'客服',vip:'VIP88',vipLevel:88,content:'已封盘无法下注',customer:true});
 
     const lines=[];
 
