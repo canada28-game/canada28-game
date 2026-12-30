@@ -138,8 +138,9 @@
   .bet-title{text-align:center;color:#8d4b2b;font-size:16px;padding:6px 0;border-bottom:1px solid #eee;}
   .bet-sub{text-align:center;color:#ff9800;font-size:12px;margin:6px 0;}
   .bet-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow-y:auto;flex:1;}
-  .bet-item{background:#f4f4f4;border-radius:4px;padding:10px 12px;display:flex;justify-content:space-between;font-size:14px;color:#5d4037;}
+  .bet-item{background:#f4f4f4;border-radius:4px;padding:10px 12px;display:flex;justify-content:space-between;font-size:14px;color:#5d4037;cursor:pointer;}
   .bet-item.selected{background:#ffe0b2;color:#e65100;font-weight:bold;}
+  .bet-item.small{justify-content:center;padding:6px 8px;font-size:13px;}
   .bet-tools{display:flex;gap:6px;padding:8px;border-top:1px solid #eee;align-items:center;}
   .bet-tools input{flex:1;border:1px solid #ddd;border-radius:4px;padding:9px;font-size:14px;min-width:0;}
   .bet-tools button{border:none;border-radius:4px;padding:9px 12px;color:#fff;font-size:14px;}
@@ -512,7 +513,7 @@ document.addEventListener('mouseup',endScratch);
 
 const specialRates={0:188,1:88,2:58,3:38,4:28,5:20,6:18,7:17,8:16,9:15,10:14,11:13,12:13,13:12,14:12,15:13,16:13,17:14,18:15,19:16,20:17,21:18,22:20,23:28,24:38,25:58,26:88,27:188};
 const betOptions={
-  '查回':[{key:'查',label:'查',rate:''},{key:'回',label:'回',rate:''}],
+  '查回':[{key:'查',label:'查',rate:'',small:true},{key:'回',label:'回',rate:'',small:true}],
   '大小':[{key:'大',label:'大',rate:'2'},{key:'小',label:'小',rate:'2'},{key:'单',label:'单',rate:'2'},{key:'双',label:'双',rate:'2'},{key:'大单',label:'大单',rate:'4.2'},{key:'小单',label:'小单',rate:'5'},{key:'大双',label:'大双',rate:'5'},{key:'小双',label:'小双',rate:'4.2'}],
   '形态':[{key:'极大',label:'极大',rate:'15'},{key:'极小',label:'极小',rate:'15'},{key:'豹子',label:'豹子',rate:'50'},{key:'顺子',label:'顺子',rate:'12'},{key:'对子',label:'对子',rate:'3'}],
   '特码':Object.keys(specialRates).map(n=>({key:'特码_'+n,num:parseInt(n,10),label:String(n),rate:String(specialRates[n])}))
@@ -523,11 +524,16 @@ function renderBetGrid(){
   document.getElementById('panelTitle').textContent=currentTab;
   grid.innerHTML=(betOptions[currentTab]||[]).map(o=>{
     const cnt=selectedBets[o.key]||0;
-    return `<div class="bet-item ${cnt>0?'selected':''}" onclick="toggleBet('${o.key}')"><span>${o.label}</span><span>${o.rate}</span></div>`;
+    return `<div class="bet-item ${cnt>0?'selected':''} ${o.small?'small':''}" onclick="toggleBet('${o.key}')"><span>${o.label}</span><span>${o.rate}</span></div>`;
   }).join('');
   document.getElementById('selectedCount').textContent=Object.values(selectedBets).reduce((a,b)=>a+b,0);
 }
-function toggleBet(key){ if(isClosed) return alert('已封盘'); selectedBets[key]=selectedBets[key]?selectedBets[key]+1:1; renderBetGrid(); }
+function toggleBet(key){
+  if(isClosed){ alert('已封盘'); return; }
+  if(selectedBets[key]) delete selectedBets[key];
+  else selectedBets[key]=1;
+  renderBetGrid();
+}
 function resetQuickBet(){ selectedBets={}; document.getElementById('betAmount').value=''; renderBetGrid(); }
 function closeBetPanel(){ resetQuickBet(); document.getElementById('betPanel').classList.remove('show'); document.getElementById('betOverlay').classList.remove('show'); }
 
