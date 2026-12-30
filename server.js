@@ -220,13 +220,21 @@ setInterval(()=>{
       }
       if(winTotal>0) p.points+=winTotal;
       p.bets=(p.bets||[]).filter(b=>b.issue!==result.issue);
+      let touched=false;
       for(const rec of (p.records||[])){
-        if(rec.issue===result.issue&&!rec.settled){
+        if(rec.issue===result.issue && (!rec.settled || !rec.draw)){
           rec.settled=true;
           rec.win=winTotal;
           rec.draw=result;
           rec.dateKey=rec.dateKey||todayKey();
+          touched=true;
           break;
+        }
+      }
+      if(!touched){
+        const rec=(p.records||[]).find(r=>r.issue===result.issue);
+        if(rec && rec.settled && !rec.draw){
+          rec.draw=result;
         }
       }
       const hadBet = (p.records||[]).some(r=>r.issue===result.issue);
