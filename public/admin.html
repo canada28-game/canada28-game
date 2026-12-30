@@ -37,17 +37,12 @@
   </div>
 
   <div class="card">
-    <h3>真人下注记录</h3>
-    <div id="realBets">暂无</div>
-  </div>
-
-  <div class="card">
     <h3>强制下一期开奖号码</h3>
     <input id="fa" type="number" min="0" max="9" placeholder="a" style="width:28%;">
     <input id="fb" type="number" min="0" max="9" placeholder="b" style="width:28%;">
     <input id="fc" type="number" min="0" max="9" placeholder="c" style="width:28%;">
     <button onclick="setResult()">设定下一期</button>
-    <div style="font-size:12px;color:#888;margin-top:6px;">只生效一期，开完自动恢复随机。</div>
+    <div style="font-size:12px;color:#888;margin-top:6px;">只对娱乐房生效；官方同步房以公开接口为准。</div>
   </div>
 
 </div>
@@ -86,14 +81,12 @@ socket.on('adminResult',d=>{
   document.getElementById('panel').style.display='block';
   renderAuth(d.pendingAuth||[]);
   renderActions(d.pendingActions||[]);
-  renderRealBets(d.realBets||[]);
 });
 
 socket.on('adminUpdate',d=>{
   if(document.getElementById('panel').style.display==='block'){
     renderAuth(d.pendingAuth||[]);
     renderActions(d.pendingActions||[]);
-    renderRealBets(d.realBets||[]);
   }
 });
 
@@ -120,18 +113,13 @@ function renderActions(list){
   if(!list.length){ el.textContent='暂无'; return; }
   el.innerHTML=list.map(a=>`
     <div class="item">
-      <span>${a.name} 申请 ${a.type} ${a.amount}</span>
+      <span>${a.name} 申请 ${a.type} ${a.amount}${a.room==='official'?'（官方房）':'（娱乐房）'}</span>
       <span>
         <button class="ok" onclick="handleAction('${a.id}',true)">通过</button>
         <button class="no" onclick="handleAction('${a.id}',false)">拒绝</button>
       </span>
     </div>
   `).join('');
-}
-function renderRealBets(list){
-  const el=document.getElementById('realBets');
-  if(!list.length){ el.textContent='暂无'; return; }
-  el.innerHTML=list.map(b=>`<div class="item"><span>${b.time} ${b.name}(ID:${b.id}) 第${b.issue}期 ${b.type}${b.num!==undefined?b.num:''} ${b.amount}</span></div>`).join('');
 }
 </script>
 </body>
