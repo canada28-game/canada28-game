@@ -534,16 +534,32 @@ function addMsg(msg, room){
   if(atBottom) area.scrollTop=area.scrollHeight;
 }
 
+function getBJDateKey(offsetDays=0){
+  const d = new Date(Date.now() + 8*3600*1000 + offsetDays*86400*1000);
+  return `${d.getUTCFullYear()}-${d.getUTCMonth()+1}-${d.getUTCDate()}`;
+}
+
 function renderRecords(tab){
   const list=document.getElementById('recordList');
   let filtered=myRecords;
-  if(tab!=='week'){
-    const d=new Date();
-    if(tab==='yesterday') d.setDate(d.getDate()-1);
-    const key=`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+
+  if(tab==='today'){
+    const key=getBJDateKey(0);
     filtered=myRecords.filter(r=>r.dateKey===key);
+  }else if(tab==='yesterday'){
+    const key=getBJDateKey(-1);
+    filtered=myRecords.filter(r=>r.dateKey===key);
+  }else if(tab==='week'){
+    const keys=new Set();
+    for(let i=0;i<7;i++) keys.add(getBJDateKey(-i));
+    filtered=myRecords.filter(r=>keys.has(r.dateKey));
   }
-  if(!filtered.length){ list.innerHTML='<div class="empty-tip">没有任何投注信息</div>'; return; }
+
+  if(!filtered.length){
+    list.innerHTML='<div class="empty-tip">没有任何投注信息</div>';
+    return;
+  }
+
   list.innerHTML=filtered.map(r=>{
     const settled = r.settled || !!r.draw || Number(r.win||0)>0;
     let drawHtml='', status='';
@@ -885,6 +901,17 @@ socket.on('initState',d=>{
   });
 });
 
+socket.on('officialHistorySync',d=>{
+  if(d && Array.isArray(d.history)){
+    rooms.official.history=d.history;
+    if(d.currentIssue) rooms.official.currentIssue=d.currentIssue;
+    if(currentRoom==='official'){
+      renderCountdown(); renderLast(rooms.official.history[0]); renderHistory();
+      if(document.getElementById('pageTrend').classList.contains('active')) renderTrend();
+    }
+  }
+});
+
 socket.on('authResult',d=>{
   document.getElementById('authMsg').textContent=d.msg||'';
   if(d.ok && d.msg==='登录成功') document.getElementById('authMask').style.display='none';
@@ -928,6 +955,17 @@ socket.on('serverMsg',msg=>{
   addMsg(msg, msg.room||'demo');
 });
 
+let lastDayKey = getBJDateKey(0);
+setInterval(()=>{
+  const nowKey = getBJDateKey(0);
+  if(nowKey !== lastDayKey){
+    lastDayKey = nowKey;
+    if(document.getElementById('pageRecord').classList.contains('active')){
+      renderRecords(currentRecordTab);
+    }
+  }
+}, 10000);
+
 setInterval(()=>{
   ['demo','official'].forEach(room=>{
     const r=rooms[room];
@@ -935,10 +973,10 @@ setInterval(()=>{
       r.remain=Math.max(0,Math.ceil((r.endAt-Date.now())/1000));
     }
   });
-  if(currentRoom && (document.getElementById('pageMain').classList.contains('active') || document.getElementById('pageOfficial').classList.contains('active') || document.getElementById('pageScratch').classList.contains('active'))){
+  if(document.getElementById('pageMain').classList.contains('active') || document.getElementById('pageOfficial').classList.contains('active') || document.getElementById('pageScratch').classList.contains('active')){
     renderCountdown();
   }
-},1000);
+}, 1000);
 
 renderBetGrid();
 </script>
