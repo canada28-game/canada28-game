@@ -20,18 +20,19 @@ const sockets = {};
 let chatLog = [];
 const pendingAuth = [];
 const pendingActions = [];
-const realBetsLog = [];
+let realBetsLog = [];
 
-const ADMIN_PASS = 'admin123456';
+const ADMIN_PASS = '123456';
 
 function hash(pw){ return crypto.createHash('sha256').update(String(pw)).digest('hex'); }
 function randBall(){ return Math.floor(Math.random()*10); }
 function colorForSum(sum){
-  if(sum===13||sum===14) return 'grey';
-  if(sum===12) return 'red';
-  if([7,8,10].includes(sum)) return 'green';
-  if([5,9,11,16,17].includes(sum)) return 'blue';
-  return sum%2===0 ? 'red' : 'blue';
+  if(sum===0 || sum===27) return 'purple';
+  if(sum===13 || sum===14) return 'grey';
+  const r = sum % 3;
+  if(r===1) return 'green';
+  if(r===2) return 'blue';
+  return 'red';
 }
 function makeIssue(issue){
   let a,b,c;
@@ -48,6 +49,9 @@ function makeIssue(issue){
 for(let i=0;i<15;i++) history.push(makeIssue(currentIssue-1-i));
 
 function checkWin(type,res,num){
+  if(res.sum===13 || res.sum===14){
+    if(['大单','大双','小单','小双'].includes(type)) return false;
+  }
   if(type==='特码') return num===res.sum;
   if(type==='大') return res.big;
   if(type==='小') return !res.big;
@@ -103,8 +107,9 @@ function todayKey(ts){
   return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
 }
 function publicUser(u){
-  return {name:u.name,id:u.id,points:u.points,vip:u.vip,approved:u.approved,avatar:u.avatar||'',rechargeTotal:u.rechargeTotal||0};
+  return {name:u.name,id:u.id,points:u.points,vip:u.vip,approved:u.approved,avatar:u.avatar||'',rechargeTotal:u.rechargeTotal||0,giftClaimed:u.giftClaimed||0};
 }
+function vipLevel(vip){ return Number(String(vip).replace('VIP',''))||1; }
 function vipFromRecharge(total){
   if(total>=1000) return 'VIP5';
   if(total>=600) return 'VIP4';
@@ -137,6 +142,25 @@ setInterval(()=>{
     isClosed=true;
     io.emit('state',{remain,isClosed,currentIssue});
     pushMsg({name:'客服',vip:'VIP88',content:'已封盘,封盘线下下注无效!',customer:true});
+    const lines=[];
+    for(const username in users){
+      const p=users[username];
+      if(!p.approved) continue;
+      const list=(p.bets||[]).filter(b=>b.issue===currentIssue);
+      if(list.length){
+        const merged={};
+        list.forEach(b=>{
+          const key=b.type==='特码'?`${b.num}号特码`:b.type;
+          merged[key]=(merged[key]||0)+b.amount;
+        });
+        const txt=Object.keys(merged).map(k=>`${k}:${merged[k]}`).join(' ');
+        lines.push(`${p.name}:[ ${txt} ]`);
+      }
+    }
+    if(lines.length){
+      const check=`第 ${currentIssue} 期下注核对：\n${lines.join('\n')}\n====================\n以上未列出的，表示未下注\n如封盘会提示封盘无效`;
+      pushMsg({name:'客服',vip:'VIP88',content:check,customer:true});
+    }
   }
   if(remain<=0){
     const result = makeIssue(currentIssue);
@@ -150,11 +174,7 @@ setInterval(()=>{
         let win=false;
         if(bet.type==='特码') win=bet.num===result.sum;
         else win=checkWin(bet.type,result,0);
-        if(win){
-          let r=rateOf(bet.type,bet.num);
-          if((result.sum===13||result.sum===14)&&['大','小','单','双'].includes(bet.type)) r=1.6;
-          winTotal+=bet.amount*r;
-        }
+        if(win) winTotal+=bet.amount*rateOf(bet.type,bet.num);
       }
       if(winTotal>0) p.points+=winTotal;
       p.bets=(p.bets||[]).filter(b=>b.issue!==result.issue);
@@ -193,13 +213,33 @@ setInterval(()=>{
     currentIssue++;
     remain=90;
     isClosed=false;
+    realBetsLog=[];
     io.emit('newIssue',{currentIssue,result,history});
     io.emit('state',{remain,isClosed,currentIssue});
+    io.emit('adminUpdate',{pendingAuth:[...pendingAuth],pendingActions:[...pendingActions],realBets:realBetsLog});
     pushMsg({name:'客服',vip:'VIP88',content:'已开盘,可以进行下注',customer:true});
   } else {
     io.emit('tick',{remain,isClosed});
   }
 },1000);
+
+function addBetRecord(p, issue, type, num, amount){
+  const dk=todayKey();
+  const rec=(p.records||[]).find(r=>r.issue===issue);
+  const label=type==='特码'?`特码${num}`:type;
+  if(rec){
+    const parts=rec.betText.split(' ');
+    const idx=parts.findIndex(x=>x.startsWith(label+':'));
+    if(idx>=0){ parts[idx]=`${label}:${parseFloat(parts[idx].split(':')[1])+amount}`; }
+    else parts.push(`${label}:${amount}`);
+    rec.betText=parts.join(' ');
+    rec.total+=amount;
+    rec.pointsAfter=p.points;
+  }else{
+    p.records=p.records||[];
+    p.records.unshift({issue,time:new Date().toTimeString().slice(0,8),dateKey:dk,betText:`${label}:${amount}`,total:amount,pointsAfter:p.points,settled:false,win:0});
+  }
+}
 
 io.on('connection', socket=>{
   socket.emit('initState',{currentIssue,remain,isClosed,history,chatLog});
@@ -210,7 +250,7 @@ io.on('connection', socket=>{
     const name=String(data.name||username).slice(0,12);
     if(!username||!password) return socket.emit('authResult',{ok:false,msg:'账号密码不能为空'});
     if(users[username]) return socket.emit('authResult',{ok:false,msg:'账号已存在'});
-    users[username]={ username, password:hash(password), name, id:Math.floor(10000+Math.random()*89999), points:100, vip:'VIP1', approved:false, rechargeTotal:0, avatar:'', bets:[], records:[] };
+    users[username]={ username, password:hash(password), name, id:Math.floor(10000+Math.random()*89999), points:100, vip:'VIP1', approved:false, rechargeTotal:0, avatar:'', bets:[], records:[], giftClaimed:1 };
     pendingAuth.push(username);
     socket.emit('authResult',{ok:true,msg:'注册成功，等待后台审核通过后登录'});
     io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
@@ -236,6 +276,19 @@ io.on('connection', socket=>{
     emitPlayerUpdate(username);
   });
 
+  socket.on('claimGift',()=>{
+    const username=sockets[socket.id]; if(!username) return;
+    const u=users[username];
+    const lv=vipLevel(u.vip);
+    const claimed=u.giftClaimed||1;
+    if(lv>claimed){
+      const gift=(lv-1)*10;
+      u.points+=gift;
+      u.giftClaimed=lv;
+      emitPlayerUpdate(username);
+    }
+  });
+
   socket.on('requestAction',(data)=>{
     const username=sockets[socket.id]; if(!username) return;
     const u=users[username];
@@ -254,15 +307,10 @@ io.on('connection', socket=>{
     p.points-=amount;
     p.bets=p.bets||[];
     p.bets.push({issue:currentIssue,type:data.type,num:data.num,amount});
-    const exists=(p.records||[]).find(r=>r.issue===currentIssue);
-    const dk=todayKey();
-    if(exists){ exists.betText+=' '+data.type+':'+amount; exists.total+=amount; exists.pointsAfter=p.points; }
-    else{
-      p.records=p.records||[];
-      p.records.unshift({issue:currentIssue,time:new Date().toTimeString().slice(0,8),dateKey:dk,betText:data.type+':'+amount,total:amount,pointsAfter:p.points,settled:false,win:0});
-    }
+    addBetRecord(p, currentIssue, data.type, data.num, amount);
     emitPlayerUpdate(username);
-    io.emit('serverMsg',{name:p.name,vip:p.vip,content:`${data.type}:${amount}`,customer:false,playerId:socket.id});
+    const label=data.type==='特码'?`特码${data.num}:${amount}`:`${data.type}:${amount}`;
+    io.emit('serverMsg',{name:p.name,vip:p.vip,content:label,customer:false,playerId:socket.id});
     realBetsLog.unshift({name:p.name,id:p.id,issue:currentIssue,type:data.type,num:data.num,amount,time:new Date().toTimeString().slice(0,8)});
     if(realBetsLog.length>200) realBetsLog.pop();
     io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
