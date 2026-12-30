@@ -82,6 +82,14 @@ function rateOf(type,num){
   return 2;
 }
 
+function ballSpan(n,colorClass){
+  return `<span class="ball ${colorClass}">${n}</span>`;
+}
+
+function resultHtml(res){
+  return `${ballSpan(res.a,'purple')} + ${ballSpan(res.b,'purple')} + ${ballSpan(res.c,'purple')} = ${ballSpan(res.sum,res.color)} ${res.text}`;
+}
+
 const fakePool = [
   {name:'茶弥',pts:1854},{name:'晚露',pts:1302},{name:'旅团',pts:498},{name:'柳生',pts:435},
   {name:'盛夏',pts:390},{name:'岛津',pts:321},{name:'惊醒',pts:303},{name:'错觉',pts:284},
@@ -99,6 +107,7 @@ const rooms = {
     key:'demo',
     currentIssue:3524700,
     remain:90,
+    endAt: Date.now()+90000,
     isClosed:false,
     history:[],
     chatLog:[],
@@ -111,6 +120,7 @@ const rooms = {
     key:'official',
     currentIssue:0,
     remain:210,
+    endAt: Date.now()+210000,
     isClosed:false,
     history:[],
     chatLog:[],
@@ -178,7 +188,6 @@ function adminPayload(){
   };
 }
 
-// 假人机聊天/下注：demo 较多，official 少一点
 setInterval(()=>{
   const room = Math.random()<0.5 ? 'demo' : 'official';
   const r=rooms[room];
@@ -197,7 +206,6 @@ setInterval(()=>{
   pushMsg(room,{name:p.name, vip:'VIP'+lv, vipLevel:lv, content:`${t}:${amt}`, customer:false});
 }, 2500);
 
-// 官方开奖轮询 pc28.help
 function fetchOfficial(){
   const url='https://pc28.help/api/kj.json?nbr=1';
   https.get(url, res=>{
@@ -209,22 +217,22 @@ function fetchOfficial(){
         const latest = Array.isArray(j.data) ? j.data[0] : j;
         if(!latest) return;
 
-        const issue = Number(latest.nbr || latest.issue || latest.qh || latest.expect || 0);
+        const issue = Number(latest.nbr || latest.issue || latest.qh || latest.expect || latest.period || 0);
         let a,b,c;
 
         if(latest.num1!==undefined && latest.num2!==undefined && latest.num3!==undefined){
           a=Number(latest.num1); b=Number(latest.num2); c=Number(latest.num3);
+        }else if(latest.a!==undefined && latest.b!==undefined && latest.c!==undefined){
+          a=Number(latest.a); b=Number(latest.b); c=Number(latest.c);
         }else if(latest.number){
           const nums=String(latest.number).match(/\d+/g)||[];
           a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
-        }else if(latest.a!==undefined && latest.b!==undefined && latest.c!==undefined){
-          a=Number(latest.a); b=Number(latest.b); c=Number(latest.c);
         }
 
         if(!issue || Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) return;
 
         const r=rooms.official;
-        if(issue > r.lastOfficialIssue){
+        if(issue > r.lastOfficialIssue || r.history.length===0){
           r.lastOfficialIssue=issue;
           const result=makeIssueFromBalls(issue,a,b,c);
           r.history.unshift(result);
@@ -232,6 +240,7 @@ function fetchOfficial(){
 
           r.currentIssue=issue+1;
           r.remain=r.period;
+          r.endAt=Date.now()+r.period*1000;
           r.isClosed=false;
 
           settleRoom('official',result);
@@ -240,12 +249,14 @@ function fetchOfficial(){
             room:'official',
             currentIssue:r.currentIssue,
             remain:r.remain,
+            endAt:r.endAt,
             result,
             history:r.history
           });
           io.emit('state',{
             room:'official',
             remain:r.remain,
+            endAt:r.endAt,
             isClosed:r.isClosed,
             currentIssue:r.currentIssue
           });
@@ -254,7 +265,7 @@ function fetchOfficial(){
             name:'客服',
             vip:'VIP88',
             vipLevel:88,
-            content:`第 ${issue} 期开奖：${result.a} + ${result.b} + ${result.c} = ${result.sum} ${result.text}`,
+            content:`第 ${issue} 期\n${resultHtml(result)}`,
             customer:true
           });
         }
@@ -323,60 +334,20 @@ function settleRoom(room,result){
   r.fakeBets=[];
 }
 
-// 每秒倒计时
 setInterval(()=>{
   ['demo','official'].forEach(room=>{
     const r=rooms[room];
-    if(r.official){
-      if(!r.isClosed && r.remain>0) r.remain--;
-      if(r.remain===r.closeAt+15 && !r.isClosed){
-        pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:`距离封盘还剩${r.closeAt}秒`,customer:true});
-      }
-      if(r.remain<=r.closeAt && r.remain>0 && !r.isClosed){
-        r.isClosed=true;
-        io.emit('state',{room,remain:r.remain,isClosed:r.isClosed,currentIssue:r.currentIssue});
-        pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:'已封盘无法下注',customer:true});
-        const lines=[];
-        for(const username in users){
-          const p=users[username];
-          if(!p.approved) continue;
-          const list=(p.bets||[]).filter(b=>b.room===room && b.issue===r.currentIssue);
-          if(list.length){
-            const merged={};
-            list.forEach(b=>{
-              const key=b.type==='特码'?`${b.num}`:b.type;
-              merged[key]=(merged[key]||0)+b.amount;
-            });
-            const txt=Object.keys(merged).map(k=>`${k}:${merged[k]}`).join(' ');
-            lines.push(`${p.name}:[ ${txt} ]`);
-          }
-        }
-        const fakeMap={};
-        r.fakeBets.forEach(b=>{
-          if(!fakeMap[b.name]) fakeMap[b.name]={items:{}};
-          fakeMap[b.name].items[b.type]=(fakeMap[b.name].items[b.type]||0)+b.amount;
-        });
-        Object.keys(fakeMap).forEach(name=>{
-          const f=fakeMap[name];
-          const txt=Object.keys(f.items).map(k=>`${k}:${f.items[k]}`).join(' ');
-          lines.push(`${name}:[ ${txt} ]`);
-        });
-        if(lines.length){
-          const check=`第 ${r.currentIssue} 期下注核对：\n${lines.join('\n')}\n====================\n以上未列出的，表示未下注\n如封盘会提示封盘无效`;
-          pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:check,customer:true});
-        }
-      }
-      if(r.remain>0) io.emit('tick',{room,remain:r.remain,isClosed:r.isClosed});
-      return;
-    }
+    if(!r.official) return;
 
-    r.remain--;
-    if(r.remain===30 && !r.isClosed){
-      pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:'距离封盘还剩30秒',customer:true});
+    const remainNow = Math.max(0, Math.ceil((r.endAt - Date.now())/1000));
+    r.remain = remainNow;
+
+    if(r.remain===r.closeAt+15 && !r.isClosed){
+      pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:`距离封盘还剩${r.closeAt}秒`,customer:true});
     }
     if(r.remain<=r.closeAt && r.remain>0 && !r.isClosed){
       r.isClosed=true;
-      io.emit('state',{room,remain:r.remain,isClosed:r.isClosed,currentIssue:r.currentIssue});
+      io.emit('state',{room,remain:r.remain,endAt:r.endAt,isClosed:r.isClosed,currentIssue:r.currentIssue});
       pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:'已封盘无法下注',customer:true});
       const lines=[];
       for(const username in users){
@@ -408,22 +379,67 @@ setInterval(()=>{
         pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:check,customer:true});
       }
     }
-
-    if(r.remain<=0){
-      const result=makeRandomIssue(r.currentIssue);
-      r.history.unshift(result);
-      if(r.history.length>200) r.history.pop();
-      settleRoom(room,result);
-      r.currentIssue++;
-      r.remain=r.period;
-      r.isClosed=false;
-      io.emit('newIssue',{room,currentIssue:r.currentIssue,remain:r.remain,result,history:r.history});
-      io.emit('state',{room,remain:r.remain,isClosed:r.isClosed,currentIssue:r.currentIssue});
-      pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:'已开盘,可以进行下注',customer:true});
-    } else {
-      io.emit('tick',{room,remain:r.remain,isClosed:r.isClosed});
-    }
+    io.emit('tick',{room,remain:r.remain,endAt:r.endAt,isClosed:r.isClosed});
   });
+},1000);
+
+setInterval(()=>{
+  const room='demo';
+  const r=rooms[room];
+  r.remain--;
+  if(r.remain===30 && !r.isClosed){
+    pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:'距离封盘还剩30秒',customer:true});
+  }
+  if(r.remain<=r.closeAt && r.remain>0 && !r.isClosed){
+    r.isClosed=true;
+    io.emit('state',{room,remain:r.remain,endAt:r.endAt,isClosed:r.isClosed,currentIssue:r.currentIssue});
+    pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:'已封盘无法下注',customer:true});
+    const lines=[];
+    for(const username in users){
+      const p=users[username];
+      if(!p.approved) continue;
+      const list=(p.bets||[]).filter(b=>b.room===room && b.issue===r.currentIssue);
+      if(list.length){
+        const merged={};
+        list.forEach(b=>{
+          const key=b.type==='特码'?`${b.num}`:b.type;
+          merged[key]=(merged[key]||0)+b.amount;
+        });
+        const txt=Object.keys(merged).map(k=>`${k}:${merged[k]}`).join(' ');
+        lines.push(`${p.name}:[ ${txt} ]`);
+      }
+    }
+    const fakeMap={};
+    r.fakeBets.forEach(b=>{
+      if(!fakeMap[b.name]) fakeMap[b.name]={items:{}};
+      fakeMap[b.name].items[b.type]=(fakeMap[b.name].items[b.type]||0)+b.amount;
+    });
+    Object.keys(fakeMap).forEach(name=>{
+      const f=fakeMap[name];
+      const txt=Object.keys(f.items).map(k=>`${k}:${f.items[k]}`).join(' ');
+      lines.push(`${name}:[ ${txt} ]`);
+    });
+    if(lines.length){
+      const check=`第 ${r.currentIssue} 期下注核对：\n${lines.join('\n')}\n====================\n以上未列出的，表示未下注\n如封盘会提示封盘无效`;
+      pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:check,customer:true});
+    }
+  }
+  if(r.remain<=0){
+    const result=makeRandomIssue(r.currentIssue);
+    r.history.unshift(result);
+    if(r.history.length>200) r.history.pop();
+    settleRoom(room,result);
+    r.currentIssue++;
+    r.remain=r.period;
+    r.endAt=Date.now()+r.period*1000;
+    r.isClosed=false;
+    io.emit('newIssue',{room,currentIssue:r.currentIssue,remain:r.remain,endAt:r.endAt,result,history:r.history});
+    io.emit('state',{room,remain:r.remain,endAt:r.endAt,isClosed:r.isClosed,currentIssue:r.currentIssue});
+    pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:`第 ${result.issue} 期\n${resultHtml(result)}`,customer:true});
+    pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:'已开盘,可以进行下注',customer:true});
+  } else {
+    io.emit('tick',{room,remain:r.remain,endAt:r.endAt,isClosed:r.isClosed});
+  }
 },1000);
 
 function addBetRecord(p, room, issue, type, num, amount){
@@ -446,8 +462,8 @@ function addBetRecord(p, room, issue, type, num, amount){
 
 io.on('connection', socket=>{
   socket.emit('initState',{
-    demo:{currentIssue:rooms.demo.currentIssue,remain:rooms.demo.remain,isClosed:rooms.demo.isClosed,history:rooms.demo.history},
-    official:{currentIssue:rooms.official.currentIssue,remain:rooms.official.remain,isClosed:rooms.official.isClosed,history:rooms.official.history},
+    demo:{currentIssue:rooms.demo.currentIssue,remain:rooms.demo.remain,endAt:rooms.demo.endAt,isClosed:rooms.demo.isClosed,history:rooms.demo.history},
+    official:{currentIssue:rooms.official.currentIssue,remain:rooms.official.remain,endAt:rooms.official.endAt,isClosed:rooms.official.isClosed,history:rooms.official.history},
     chatLog:{demo:rooms.demo.chatLog,official:rooms.official.chatLog}
   });
 
