@@ -137,6 +137,15 @@ const rooms = {
 
 for(let i=0;i<15;i++) rooms.demo.history.push(makeRandomIssue(rooms.demo.currentIssue-1-i));
 
+function bjDateKey(offsetDays=0){
+  const d = new Date(Date.now() + 8*3600*1000 + offsetDays*86400*1000);
+  return `${d.getUTCFullYear()}-${d.getUTCMonth()+1}-${d.getUTCDate()}`;
+}
+
+function bjTimeStr(){
+  return new Date(Date.now() + 8*3600*1000).toISOString().slice(11,19);
+}
+
 function saveData(){
   try{
     const data={
@@ -176,11 +185,6 @@ function pushMsg(room,msg){
   r.chatLog.push(msg);
   if(r.chatLog.length>150) r.chatLog.shift();
   io.emit('serverMsg', msg);
-}
-
-function todayKey(ts){
-  const d = ts ? new Date(ts) : new Date();
-  return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
 }
 
 function vipLevel(vip){ return Number(String(vip).replace(/\D/g,''))||1; }
@@ -403,7 +407,7 @@ function settleRoom(room,result){
         rec.settled=true;
         rec.win=winTotal;
         rec.draw=result;
-        rec.dateKey=rec.dateKey||todayKey();
+        rec.dateKey=rec.dateKey||bjDateKey(0);
         break;
       }
     }
@@ -545,7 +549,7 @@ setInterval(()=>{
 },1000);
 
 function addBetRecord(p, room, issue, type, num, amount){
-  const dk=todayKey();
+  const dk=bjDateKey(0);
   const rec=(p.records||[]).find(r=>r.room===room && r.issue===issue);
   const label=type==='特码'?`${num}`:type;
   if(rec){
@@ -558,7 +562,7 @@ function addBetRecord(p, room, issue, type, num, amount){
     rec.pointsAfter=p.points;
   }else{
     p.records=p.records||[];
-    p.records.unshift({room,issue,time:new Date().toTimeString().slice(0,8),dateKey:dk,betText:`${label}:${amount}`,total:amount,pointsAfter:p.points,settled:false,win:0});
+    p.records.unshift({room,issue,time:bjTimeStr(),dateKey:dk,betText:`${label}:${amount}`,total:amount,pointsAfter:p.points,settled:false,win:0});
   }
 }
 
@@ -657,7 +661,7 @@ io.on('connection', socket=>{
     emitPlayerUpdate(username);
     const label=data.type==='特码'?`${data.num}:${amount}`:`${data.type}:${amount}`;
     pushMsg(room,{name:p.name,vip:p.vip,vipLevel:vipLevel(p.vip),content:label,customer:false,playerId:socket.id});
-    realBetsLog.unshift({room,name:p.name,id:p.id,issue:r.currentIssue,type:data.type,num:data.num,amount,time:new Date().toTimeString().slice(0,8)});
+    realBetsLog.unshift({room,name:p.name,id:p.id,issue:r.currentIssue,type:data.type,num:data.num,amount,time:bjTimeStr()});
     if(realBetsLog.length>200) realBetsLog.pop();
     io.emit('adminUpdate',adminPayload());
   });
