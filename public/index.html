@@ -593,8 +593,16 @@ document.getElementById('openBetPanel').addEventListener('click',()=>{
 document.getElementById('sendBtn').addEventListener('click',()=>{
   const val=document.getElementById('msgInput').value.trim();
   if(!val) return;
-  const m=val.match(/^(大单|大双|小单|小双|极大|极小|豹子|顺子|对子|大|小|单|双)(\d+(?:\.\d+)?)$/);
-  if(m) socket.emit('bet',{type:m[1],amount:parseFloat(m[2])});
+  const actionMatch=val.match(/^(查|回|查分|回分)\s*(\d+(?:\.\d+)?)$/);
+  if(actionMatch){
+    const type=actionMatch[1].startsWith('查')?'查分':'回分';
+    const amount=parseFloat(actionMatch[2]);
+    socket.emit('requestAction',{type,amount,text:val});
+    document.getElementById('msgInput').value='';
+    return;
+  }
+  const betMatch=val.match(/^(大单|大双|小单|小双|极大|极小|豹子|顺子|对子|大|小|单|双)\s*(\d+(?:\.\d+)?)$/);
+  if(betMatch) socket.emit('bet',{type:betMatch[1],amount:parseFloat(betMatch[2])});
   else socket.emit('chat',val);
   document.getElementById('msgInput').value='';
 });
