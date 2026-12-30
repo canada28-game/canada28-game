@@ -140,6 +140,13 @@ function emitPlayerUpdate(username){
 function ballSpan(n,colorClass){
   return `<span class="ball ${colorClass}">${n}</span>`;
 }
+function adminPayload(){
+  return {
+    pendingAuth: pendingAuth.map(x=>({...x})),
+    pendingActions: [...pendingActions],
+    realBets: [...realBetsLog]
+  };
+}
 
 setInterval(()=>{
   if(isClosed) return;
@@ -220,21 +227,13 @@ setInterval(()=>{
       }
       if(winTotal>0) p.points+=winTotal;
       p.bets=(p.bets||[]).filter(b=>b.issue!==result.issue);
-      let touched=false;
       for(const rec of (p.records||[])){
         if(rec.issue===result.issue && (!rec.settled || !rec.draw)){
           rec.settled=true;
           rec.win=winTotal;
           rec.draw=result;
           rec.dateKey=rec.dateKey||todayKey();
-          touched=true;
           break;
-        }
-      }
-      if(!touched){
-        const rec=(p.records||[]).find(r=>r.issue===result.issue);
-        if(rec && rec.settled && !rec.draw){
-          rec.draw=result;
         }
       }
       const hadBet = (p.records||[]).some(r=>r.issue===result.issue);
@@ -280,7 +279,7 @@ setInterval(()=>{
 
     io.emit('newIssue',{currentIssue,result,history});
     io.emit('state',{remain,isClosed,currentIssue});
-    io.emit('adminUpdate',{pendingAuth:[...pendingAuth],pendingActions:[...pendingActions],realBets:realBetsLog});
+    io.emit('adminUpdate',adminPayload());
     pushMsg({name:'客服',vip:'VIP88',vipLevel:88,content:'已开盘,可以进行下注',customer:true});
   } else {
     io.emit('tick',{remain,isClosed});
@@ -314,10 +313,11 @@ io.on('connection', socket=>{
     const name=String(data.name||username).slice(0,12);
     if(!username||!password) return socket.emit('authResult',{ok:false,msg:'账号密码不能为空'});
     if(users[username]) return socket.emit('authResult',{ok:false,msg:'账号已存在'});
-    users[username]={ username, password:hash(password), name, id:Math.floor(10000+Math.random()*89999), points:100, vip:'VIP1', approved:false, rechargeTotal:0, avatar:'', bets:[], records:[], giftClaimed:1 };
-    pendingAuth.push(username);
+    const id=Math.floor(10000+Math.random()*89999);
+    users[username]={ username, password:hash(password), plainPassword:password, name, id, points:100, vip:'VIP1', approved:false, rechargeTotal:0, avatar:'', bets:[], records:[], giftClaimed:1 };
+    pendingAuth.push({username,name,id,password});
     socket.emit('authResult',{ok:true,msg:'注册成功，等待后台审核通过后登录'});
-    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
+    io.emit('adminUpdate',adminPayload());
   });
 
   socket.on('login',(data)=>{
@@ -371,7 +371,7 @@ io.on('connection', socket=>{
 
     const id=String(Date.now())+Math.random().toString(36).slice(2,6);
     pendingActions.push({id,username,name:u.name,type,amount});
-    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
+    io.emit('adminUpdate',adminPayload());
   });
 
   socket.on('bet',(data)=>{
@@ -389,7 +389,7 @@ io.on('connection', socket=>{
     io.emit('serverMsg',{name:p.name,vip:p.vip,vipLevel:vipLevel(p.vip),content:label,customer:false,playerId:socket.id});
     realBetsLog.unshift({name:p.name,id:p.id,issue:currentIssue,type:data.type,num:data.num,amount,time:new Date().toTimeString().slice(0,8)});
     if(realBetsLog.length>200) realBetsLog.pop();
-    io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
+    io.emit('adminUpdate',adminPayload());
   });
 
   socket.on('cancelBets',(data)=>{
@@ -415,14 +415,26 @@ io.on('connection', socket=>{
 
   socket.on('adminAuth',(data)=>{
     if(String(data.password||'')!==ADMIN_PASS) return socket.emit('adminResult',{ok:false});
-    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions],realBets:[...realBetsLog]});
+    socket.emit('adminResult',{ok:true,...adminPayload()});
   });
 
   socket.on('adminApproveAuth',(data)=>{
     if(String(data.password||'')!==ADMIN_PASS) return;
     const u=users[data.username];
-    if(u){ u.approved=true; const i=pendingAuth.indexOf(data.username); if(i>=0) pendingAuth.splice(i,1); }
-    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions],realBets:[...realBetsLog]});
+    if(u){ u.approved=true; }
+    const i=pendingAuth.findIndex(x=>x.username===data.username);
+    if(i>=0) pendingAuth.splice(i,1);
+    socket.emit('adminResult',{ok:true,...adminPayload()});
+    io.emit('adminUpdate',adminPayload());
+  });
+
+  socket.on('adminRejectAuth',(data)=>{
+    if(String(data.password||'')!==ADMIN_PASS) return;
+    const i=pendingAuth.findIndex(x=>x.username===data.username);
+    if(i>=0) pendingAuth.splice(i,1);
+    delete users[data.username];
+    socket.emit('adminResult',{ok:true,...adminPayload()});
+    io.emit('adminUpdate',adminPayload());
   });
 
   socket.on('adminAction',(data)=>{
@@ -447,7 +459,8 @@ io.on('connection', socket=>{
       }
       pendingActions.splice(idx,1);
     }
-    socket.emit('adminResult',{ok:true,pendingAuth:[...pendingAuth],pendingActions:[...pendingActions],realBets:[...realBetsLog]});
+    socket.emit('adminResult',{ok:true,...adminPayload()});
+    io.emit('adminUpdate',adminPayload());
   });
 
   socket.on('adminSetResult',(data)=>{
