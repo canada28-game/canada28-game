@@ -10,7 +10,7 @@
   h3{margin:0 0 10px;}
   input,button{padding:9px;border-radius:6px;border:1px solid #ddd;font-size:14px;}
   button{background:#2196f3;color:#fff;border:none;margin-top:8px;width:100%;}
-  .item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee;gap:8px;}
+  .item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee;gap:8px;font-size:13px;}
   .item button{width:auto;margin:0;padding:6px 10px;}
   .ok{background:#4caf50;} .no{background:#e53935;}
 </style>
@@ -33,6 +33,11 @@
   <div class="card">
     <h3>查分 / 回分审核</h3>
     <div id="pendingActions">暂无</div>
+  </div>
+
+  <div class="card">
+    <h3>真人下注记录</h3>
+    <div id="realBets">暂无</div>
   </div>
 
   <div class="card">
@@ -76,13 +81,17 @@ socket.on('adminResult',d=>{
   document.getElementById('panel').style.display='block';
   renderAuth(d.pendingAuth||[]);
   renderActions(d.pendingActions||[]);
+  renderRealBets(d.realBets||[]);
 });
+
 socket.on('adminUpdate',d=>{
   if(document.getElementById('panel').style.display==='block'){
     renderAuth(d.pendingAuth||[]);
     renderActions(d.pendingActions||[]);
+    renderRealBets(d.realBets||[]);
   }
 });
+
 function renderAuth(list){
   const el=document.getElementById('pendingAuth');
   if(!list.length){ el.textContent='暂无'; return; }
@@ -100,6 +109,11 @@ function renderActions(list){
       </span>
     </div>
   `).join('');
+}
+function renderRealBets(list){
+  const el=document.getElementById('realBets');
+  if(!list.length){ el.textContent='暂无'; return; }
+  el.innerHTML=list.map(b=>`<div class="item"><span>${b.time} ${b.name}(ID:${b.id}) 第${b.issue}期 ${b.type}${b.num!==undefined?b.num:''} ${b.amount}</span></div>`).join('');
 }
 </script>
 </body>
