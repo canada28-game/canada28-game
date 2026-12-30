@@ -20,6 +20,7 @@ const ADMIN_PASS = '123456';
 
 function hash(pw){ return crypto.createHash('sha256').update(String(pw)).digest('hex'); }
 function randBall(){ return Math.floor(Math.random()*10); }
+
 function colorForSum(sum){
   if(sum===0 || sum===27) return 'purple';
   if(sum===13 || sum===14) return 'grey';
@@ -28,12 +29,14 @@ function colorForSum(sum){
   if(r===2) return 'blue';
   return 'red';
 }
+
 function makeRandomIssue(issue){
   const a=randBall(), b=randBall(), c=randBall();
   const sum=a+b+c;
   const big=sum>=14, odd=sum%2===1;
   return {issue,a,b,c,sum,text:(big?'大':'小')+','+(odd?'单':'双'),color:colorForSum(sum),big,odd};
 }
+
 function makeIssueFromBalls(issue,a,b,c){
   a=Number(a); b=Number(b); c=Number(c);
   const sum=a+b+c;
@@ -61,6 +64,7 @@ function checkWin(type,res,num){
   if(type==='顺子'){const arr=[res.a,res.b,res.c].sort((x,y)=>x-y);return arr[1]===arr[0]+1&&arr[2]===arr[1]+1;}
   return false;
 }
+
 function rateOf(type,num){
   if(['大','小','单','双'].includes(type)) return 2;
   if(type==='大单') return 4.2;
@@ -114,10 +118,10 @@ const rooms = {
     period:210,
     closeAt:30,
     official:true,
-    lastOfficialIssue:0,
-    lastFetchOk:0
+    lastOfficialIssue:0
   }
 };
+
 for(let i=0;i<15;i++) rooms.demo.history.push(makeRandomIssue(rooms.demo.currentIssue-1-i));
 
 function pushMsg(room,msg){
@@ -127,11 +131,14 @@ function pushMsg(room,msg){
   if(r.chatLog.length>150) r.chatLog.shift();
   io.emit('serverMsg', msg);
 }
+
 function todayKey(ts){
   const d = ts ? new Date(ts) : new Date();
   return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
 }
+
 function vipLevel(vip){ return Number(String(vip).replace(/\D/g,''))||1; }
+
 function publicUser(u){
   return {
     name:u.name,
@@ -145,6 +152,7 @@ function publicUser(u){
     giftClaimed:u.giftClaimed||0
   };
 }
+
 function vipFromRecharge(total){
   if(total>=1000) return 'VIP5';
   if(total>=600) return 'VIP4';
@@ -152,6 +160,7 @@ function vipFromRecharge(total){
   if(total>=100) return 'VIP2';
   return 'VIP1';
 }
+
 function emitPlayerUpdate(username){
   const u=users[username]; if(!u) return;
   for(const sid in sockets){
@@ -160,6 +169,7 @@ function emitPlayerUpdate(username){
     }
   }
 }
+
 function adminPayload(){
   return {
     pendingAuth: pendingAuth.map(x=>({...x})),
@@ -187,7 +197,7 @@ setInterval(()=>{
   });
 }, 2500);
 
-// 官方开奖轮询 pc2f.cc
+// 官方开奖轮询 pc2f.cc，兼容字段
 function fetchOfficial(){
   const url='https://pc2f.cc/api/result';
   https.get(url, res=>{
@@ -196,33 +206,88 @@ function fetchOfficial(){
     res.on('end',()=>{
       try{
         const j=JSON.parse(data);
-        const issue=Number(j.issue||j.nbr||j.qh||0);
+        const issue = Number(
+          j.issue || j.nbr || j.qh || j.expect || j.period ||
+          (j.data && (j.data.issue || j.data.nbr || j.data.qh || j.data.expect)) || 0
+        );
+
         let a,b,c;
-        if(j.num1!==undefined){
+
+        if(j.num1!==undefined && j.num2!==undefined && j.num3!==undefined){
           a=Number(j.num1); b=Number(j.num2); c=Number(j.num3);
         }else if(j.number){
-          const parts=String(j.number).split(/[+=\s]/).filter(Boolean).map(Number);
-          a=parts[0]; b=parts[1]; c=parts[2];
-        }else if(j.a!==undefined){
+          const nums=String(j.number).match(/\d+/g)||[];
+          a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
+        }else if(j.code){
+          const nums=String(j.code).match(/\d+/g)||[];
+          a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
+        }else if(j.a!==undefined && j.b!==undefined && j.c!==undefined){
           a=Number(j.a); b=Number(j.b); c=Number(j.c);
+        }else if(j.result){
+          if(typeof j.result==='string'){
+            const nums=j.result.match(/\d+/g)||[];
+            a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
+          }else if(j.result.number){
+            const nums=String(j.result.number).match(/\d+/g)||[];
+            a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
+          }else if(j.result.num1!==undefined){
+            a=Number(j.result.num1); b=Number(j.result.num2); c=Number(j.result.num3);
+          }
+        }else if(j.data){
+          if(j.data.num1!==undefined){
+            a=Number(j.data.num1); b=Number(j.data.num2); c=Number(j.data.num3);
+          }else if(j.data.number){
+            const nums=String(j.data.number).match(/\d+/g)||[];
+            a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
+          }else if(j.data.a!==undefined){
+            a=Number(j.data.a); b=Number(j.data.b); c=Number(j.data.c);
+          }
         }
-        if(!issue || a===undefined || b===undefined || c===undefined) return;
+
+        if(!issue || Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) return;
+
         const r=rooms.official;
         if(issue > r.lastOfficialIssue){
           r.lastOfficialIssue=issue;
           const result=makeIssueFromBalls(issue,a,b,c);
           r.history.unshift(result);
           if(r.history.length>200) r.history.pop();
+
           r.currentIssue=issue+1;
           r.remain=r.period;
           r.isClosed=false;
+
           settleRoom('official',result);
-          io.emit('newIssue',{room:'official',currentIssue:r.currentIssue,remain:r.remain,result,history:r.history});
-          pushMsg('official',{name:'客服',vip:'VIP88',vipLevel:88,content:`第 ${issue} 期开奖：${result.a} + ${result.b} + ${result.c} = ${result.sum} ${result.text}`,customer:true});
+
+          io.emit('newIssue',{
+            room:'official',
+            currentIssue:r.currentIssue,
+            remain:r.remain,
+            result,
+            history:r.history
+          });
+          io.emit('state',{
+            room:'official',
+            remain:r.remain,
+            isClosed:r.isClosed,
+            currentIssue:r.currentIssue
+          });
+
+          pushMsg('official',{
+            name:'客服',
+            vip:'VIP88',
+            vipLevel:88,
+            content:`第 ${issue} 期开奖：${result.a} + ${result.b} + ${result.c} = ${result.sum} ${result.text}`,
+            customer:true
+          });
         }
-      }catch(e){}
+      }catch(e){
+        console.log('official fetch parse error', e.message);
+      }
     });
-  }).on('error',()=>{});
+  }).on('error',e=>{
+    console.log('official fetch error', e.message);
+  });
 }
 setInterval(fetchOfficial, 5000);
 fetchOfficial();
@@ -543,7 +608,6 @@ io.on('connection', socket=>{
 
   socket.on('adminSetResult',(data)=>{
     if(String(data.password||'')!==ADMIN_PASS) return;
-    // 仅对 demo 房间生效；official 以外部接口为准
     rooms.demo.forcedResult={a:Number(data.a),b:Number(data.b),c:Number(data.c)};
   });
 
