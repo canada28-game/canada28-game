@@ -4,19 +4,22 @@ const { Server } = require('socket.io');
 const path = require('path');
 const crypto = require('crypto');
 const https = require('https');
+const fs = require('fs');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(path.join(__dirname, 'public')));
 
-const users = {};
-const sockets = {};
+const ADMIN_PASS = '123456';
+const DATA_DIR = fs.existsSync('/app/data') ? '/app/data' : __dirname;
+const DATA_FILE = path.join(DATA_DIR, 'data.json');
+
+let users = {};
+let sockets = {};
 const pendingAuth = [];
 const pendingActions = [];
 let realBetsLog = [];
-
-const ADMIN_PASS = '123456';
 
 function hash(pw){ return crypto.createHash('sha256').update(String(pw)).digest('hex'); }
 function randBall(){ return Math.floor(Math.random()*10); }
@@ -133,6 +136,34 @@ const rooms = {
 };
 
 for(let i=0;i<15;i++) rooms.demo.history.push(makeRandomIssue(rooms.demo.currentIssue-1-i));
+
+function saveData(){
+  try{
+    const data={
+      users,
+      pendingAuth,
+      pendingActions
+    };
+    fs.writeFileSync(DATA_FILE, JSON.stringify(data), 'utf8');
+  }catch(e){
+    console.log('saveData error', e.message);
+  }
+}
+
+function loadData(){
+  try{
+    if(!fs.existsSync(DATA_FILE)) return;
+    const raw=fs.readFileSync(DATA_FILE,'utf8');
+    if(!raw) return;
+    const data=JSON.parse(raw);
+    if(data.users) users=data.users;
+    if(Array.isArray(data.pendingAuth)) pendingAuth.push(...data.pendingAuth);
+    if(Array.isArray(data.pendingActions)) pendingActions.push(...data.pendingActions);
+  }catch(e){
+    console.log('loadData error', e.message);
+  }
+}
+loadData();
 
 function pushMsg(room,msg){
   const r=rooms[room]; if(!r) return;
@@ -332,6 +363,7 @@ function settleRoom(room,result){
   const bill=`第 ${result.issue} 账单信息：\n[只发送上期有下注的用户]\n====================\n${lines.join('\n')}\n====================`;
   pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:bill,customer:true});
   r.fakeBets=[];
+  saveData();
 }
 
 setInterval(()=>{
@@ -476,6 +508,7 @@ io.on('connection', socket=>{
     const id=Math.floor(10000+Math.random()*89999);
     users[username]={ username, password:hash(password), plainPassword:password, name, id, points:100, vip:'VIP1', approved:false, rechargeTotal:0, avatar:'', bets:[], records:[], giftClaimed:1 };
     pendingAuth.push({username,name,id,password});
+    saveData();
     socket.emit('authResult',{ok:true,msg:'注册成功，等待后台审核通过后登录'});
     io.emit('adminUpdate',adminPayload());
   });
@@ -497,6 +530,7 @@ io.on('connection', socket=>{
     const username=sockets[socket.id]; if(!username) return;
     const u=users[username];
     u.avatar=String(data.avatar||'').slice(0,500000);
+    saveData();
     emitPlayerUpdate(username);
   });
 
@@ -509,6 +543,7 @@ io.on('connection', socket=>{
       const gift=(lv-1)*10;
       u.points+=gift;
       u.giftClaimed=lv;
+      saveData();
       emitPlayerUpdate(username);
     }
   });
@@ -532,6 +567,7 @@ io.on('connection', socket=>{
 
     const id=String(Date.now())+Math.random().toString(36).slice(2,6);
     pendingActions.push({id,username,name:u.name,type,amount,room});
+    saveData();
     io.emit('adminUpdate',adminPayload());
   });
 
@@ -547,6 +583,7 @@ io.on('connection', socket=>{
     p.bets=p.bets||[];
     p.bets.push({room,issue:r.currentIssue,type:data.type,num:data.num,amount});
     addBetRecord(p, room, r.currentIssue, data.type, data.num, amount);
+    saveData();
     emitPlayerUpdate(username);
     const label=data.type==='特码'?`${data.num}:${amount}`:`${data.type}:${amount}`;
     pushMsg(room,{name:p.name,vip:p.vip,vipLevel:vipLevel(p.vip),content:label,customer:false,playerId:socket.id});
@@ -568,6 +605,7 @@ io.on('connection', socket=>{
     u.bets=(u.bets||[]).filter(b=>!(b.room===room && b.issue===issue));
     u.points+=refund;
     u.records=(u.records||[]).filter(rec=>!(rec.room===room && rec.issue===issue));
+    saveData();
     emitPlayerUpdate(username);
     pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:`@${u.name},撤单成功，退回 ${refund} 积分`,customer:true});
   });
@@ -591,6 +629,7 @@ io.on('connection', socket=>{
     if(u){ u.approved=true; }
     const i=pendingAuth.findIndex(x=>x.username===data.username);
     if(i>=0) pendingAuth.splice(i,1);
+    saveData();
     socket.emit('adminResult',{ok:true,...adminPayload()});
     io.emit('adminUpdate',adminPayload());
   });
@@ -600,6 +639,7 @@ io.on('connection', socket=>{
     const i=pendingAuth.findIndex(x=>x.username===data.username);
     if(i>=0) pendingAuth.splice(i,1);
     delete users[data.username];
+    saveData();
     socket.emit('adminResult',{ok:true,...adminPayload()});
     io.emit('adminUpdate',adminPayload());
   });
@@ -627,6 +667,7 @@ io.on('connection', socket=>{
       }
       pendingActions.splice(idx,1);
     }
+    saveData();
     socket.emit('adminResult',{ok:true,...adminPayload()});
     io.emit('adminUpdate',adminPayload());
   });
