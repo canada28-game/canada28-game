@@ -178,70 +178,47 @@ function adminPayload(){
   };
 }
 
-// 假人机聊天/下注（两个房间都跑）
+// 假人机聊天/下注：demo 较多，official 少一点
 setInterval(()=>{
-  ['demo','official'].forEach(room=>{
-    const r=rooms[room];
-    if(r.isClosed) return;
-    const p = fakePool[Math.floor(Math.random()*fakePool.length)];
-    if(p.pts < 5) return;
-    const types = ['大','小','单','双','大单','小单','大双','小双'];
-    const t = types[Math.floor(Math.random()*types.length)];
-    const maxAmt = Math.min(50, Math.floor(p.pts));
-    const amt = Math.floor(Math.random()*maxAmt)+1;
-    if(amt<=0 || amt>p.pts) return;
-    p.pts -= amt;
-    r.fakeBets.push({name:p.name, type:t, amount:amt});
-    const lv = Math.floor(Math.random()*10+1);
-    pushMsg(room,{name:p.name, vip:'VIP'+lv, vipLevel:lv, content:`${t}:${amt}`, customer:false});
-  });
+  const room = Math.random()<0.5 ? 'demo' : 'official';
+  const r=rooms[room];
+  if(!r || r.isClosed) return;
+  if(room==='official' && Math.random()<0.6) return;
+  const p = fakePool[Math.floor(Math.random()*fakePool.length)];
+  if(p.pts < 5) return;
+  const types = ['大','小','单','双','大单','小单','大双','小双'];
+  const t = types[Math.floor(Math.random()*types.length)];
+  const maxAmt = Math.min(50, Math.floor(p.pts));
+  const amt = Math.floor(Math.random()*maxAmt)+1;
+  if(amt<=0 || amt>p.pts) return;
+  p.pts -= amt;
+  r.fakeBets.push({name:p.name, type:t, amount:amt});
+  const lv = Math.floor(Math.random()*10+1);
+  pushMsg(room,{name:p.name, vip:'VIP'+lv, vipLevel:lv, content:`${t}:${amt}`, customer:false});
 }, 2500);
 
-// 官方开奖轮询 pc2f.cc，兼容字段
+// 官方开奖轮询 pc28.help
 function fetchOfficial(){
-  const url='https://pc2f.cc/api/result';
+  const url='https://pc28.help/api/kj.json?nbr=1';
   https.get(url, res=>{
     let data='';
     res.on('data',ch=>data+=ch);
     res.on('end',()=>{
       try{
         const j=JSON.parse(data);
-        const issue = Number(
-          j.issue || j.nbr || j.qh || j.expect || j.period ||
-          (j.data && (j.data.issue || j.data.nbr || j.data.qh || j.data.expect)) || 0
-        );
+        const latest = Array.isArray(j.data) ? j.data[0] : j;
+        if(!latest) return;
 
+        const issue = Number(latest.nbr || latest.issue || latest.qh || latest.expect || 0);
         let a,b,c;
 
-        if(j.num1!==undefined && j.num2!==undefined && j.num3!==undefined){
-          a=Number(j.num1); b=Number(j.num2); c=Number(j.num3);
-        }else if(j.number){
-          const nums=String(j.number).match(/\d+/g)||[];
+        if(latest.num1!==undefined && latest.num2!==undefined && latest.num3!==undefined){
+          a=Number(latest.num1); b=Number(latest.num2); c=Number(latest.num3);
+        }else if(latest.number){
+          const nums=String(latest.number).match(/\d+/g)||[];
           a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
-        }else if(j.code){
-          const nums=String(j.code).match(/\d+/g)||[];
-          a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
-        }else if(j.a!==undefined && j.b!==undefined && j.c!==undefined){
-          a=Number(j.a); b=Number(j.b); c=Number(j.c);
-        }else if(j.result){
-          if(typeof j.result==='string'){
-            const nums=j.result.match(/\d+/g)||[];
-            a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
-          }else if(j.result.number){
-            const nums=String(j.result.number).match(/\d+/g)||[];
-            a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
-          }else if(j.result.num1!==undefined){
-            a=Number(j.result.num1); b=Number(j.result.num2); c=Number(j.result.num3);
-          }
-        }else if(j.data){
-          if(j.data.num1!==undefined){
-            a=Number(j.data.num1); b=Number(j.data.num2); c=Number(j.data.num3);
-          }else if(j.data.number){
-            const nums=String(j.data.number).match(/\d+/g)||[];
-            a=Number(nums[0]); b=Number(nums[1]); c=Number(nums[2]);
-          }else if(j.data.a!==undefined){
-            a=Number(j.data.a); b=Number(j.data.b); c=Number(j.data.c);
-          }
+        }else if(latest.a!==undefined && latest.b!==undefined && latest.c!==undefined){
+          a=Number(latest.a); b=Number(latest.b); c=Number(latest.c);
         }
 
         if(!issue || Number.isNaN(a) || Number.isNaN(b) || Number.isNaN(c)) return;
@@ -346,16 +323,48 @@ function settleRoom(room,result){
   r.fakeBets=[];
 }
 
-// 每秒倒计时（两个房间）
+// 每秒倒计时
 setInterval(()=>{
   ['demo','official'].forEach(room=>{
     const r=rooms[room];
     if(r.official){
       if(!r.isClosed && r.remain>0) r.remain--;
+      if(r.remain===r.closeAt+15 && !r.isClosed){
+        pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:`距离封盘还剩${r.closeAt}秒`,customer:true});
+      }
       if(r.remain<=r.closeAt && r.remain>0 && !r.isClosed){
         r.isClosed=true;
         io.emit('state',{room,remain:r.remain,isClosed:r.isClosed,currentIssue:r.currentIssue});
         pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:'已封盘无法下注',customer:true});
+        const lines=[];
+        for(const username in users){
+          const p=users[username];
+          if(!p.approved) continue;
+          const list=(p.bets||[]).filter(b=>b.room===room && b.issue===r.currentIssue);
+          if(list.length){
+            const merged={};
+            list.forEach(b=>{
+              const key=b.type==='特码'?`${b.num}`:b.type;
+              merged[key]=(merged[key]||0)+b.amount;
+            });
+            const txt=Object.keys(merged).map(k=>`${k}:${merged[k]}`).join(' ');
+            lines.push(`${p.name}:[ ${txt} ]`);
+          }
+        }
+        const fakeMap={};
+        r.fakeBets.forEach(b=>{
+          if(!fakeMap[b.name]) fakeMap[b.name]={items:{}};
+          fakeMap[b.name].items[b.type]=(fakeMap[b.name].items[b.type]||0)+b.amount;
+        });
+        Object.keys(fakeMap).forEach(name=>{
+          const f=fakeMap[name];
+          const txt=Object.keys(f.items).map(k=>`${k}:${f.items[k]}`).join(' ');
+          lines.push(`${name}:[ ${txt} ]`);
+        });
+        if(lines.length){
+          const check=`第 ${r.currentIssue} 期下注核对：\n${lines.join('\n')}\n====================\n以上未列出的，表示未下注\n如封盘会提示封盘无效`;
+          pushMsg(room,{name:'客服',vip:'VIP88',vipLevel:88,content:check,customer:true});
+        }
       }
       if(r.remain>0) io.emit('tick',{room,remain:r.remain,isClosed:r.isClosed});
       return;
