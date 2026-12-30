@@ -326,7 +326,7 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
     <input id="betAmount" placeholder="请输入元宝" type="number" />
     <button class="btn-confirm" onclick="confirmQuickBet()">投注</button>
     <button class="btn-reset" onclick="resetQuickBet()">重置</button>
-    <button class="btn-cancel" onclick="closeBetPanel()">撤单</button>
+    <button class="btn-cancel" onclick="cancelCurrentBets()">撤单</button>
   </div>
 </div>
 
@@ -557,6 +557,13 @@ function toggleBet(key){
 }
 function resetQuickBet(){ selectedBets={}; document.getElementById('betAmount').value=''; renderBetGrid(); }
 function closeBetPanel(){ resetQuickBet(); document.getElementById('betPanel').classList.remove('show'); document.getElementById('betOverlay').classList.remove('show'); }
+
+function cancelCurrentBets(){
+  socket.emit('cancelBets',{issue:currentIssue});
+  resetQuickBet();
+  document.getElementById('betPanel').classList.remove('show');
+  document.getElementById('betOverlay').classList.remove('show');
+}
 
 function confirmQuickBet(){
   const amount=parseFloat(document.getElementById('betAmount').value);
