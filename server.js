@@ -177,7 +177,7 @@ setInterval(()=>{
       if(list.length){
         const merged={};
         list.forEach(b=>{
-          const key=b.type==='特码'?`${b.num}号特码`:b.type;
+          const key=b.type==='特码'?`${b.num}`:b.type;
           merged[key]=(merged[key]||0)+b.amount;
         });
         const txt=Object.keys(merged).map(k=>`${k}:${merged[k]}`).join(' ');
@@ -282,7 +282,7 @@ setInterval(()=>{
 function addBetRecord(p, issue, type, num, amount){
   const dk=todayKey();
   const rec=(p.records||[]).find(r=>r.issue===issue);
-  const label=type==='特码'?`特码${num}`:type;
+  const label=type==='特码'?`${num}`:type;
   if(rec){
     const parts=rec.betText.split(' ');
     const idx=parts.findIndex(x=>x.startsWith(label+':'));
@@ -377,11 +377,26 @@ io.on('connection', socket=>{
     p.bets.push({issue:currentIssue,type:data.type,num:data.num,amount});
     addBetRecord(p, currentIssue, data.type, data.num, amount);
     emitPlayerUpdate(username);
-    const label=data.type==='特码'?`特码${data.num}:${amount}`:`${data.type}:${amount}`;
+    const label=data.type==='特码'?`${data.num}:${amount}`:`${data.type}:${amount}`;
     io.emit('serverMsg',{name:p.name,vip:p.vip,vipLevel:vipLevel(p.vip),content:label,customer:false,playerId:socket.id});
     realBetsLog.unshift({name:p.name,id:p.id,issue:currentIssue,type:data.type,num:data.num,amount,time:new Date().toTimeString().slice(0,8)});
     if(realBetsLog.length>200) realBetsLog.pop();
     io.emit('adminUpdate',{pendingAuth:[...pendingAuth], pendingActions:[...pendingActions], realBets:[...realBetsLog]});
+  });
+
+  socket.on('cancelBets',(data)=>{
+    const username=sockets[socket.id]; if(!username) return;
+    const u=users[username];
+    const issue=Number(data.issue)||currentIssue;
+    const list=(u.bets||[]).filter(b=>b.issue===issue);
+    if(!list.length) return;
+    let refund=0;
+    list.forEach(b=>{ refund+=b.amount; });
+    u.bets=(u.bets||[]).filter(b=>b.issue!==issue);
+    u.points+=refund;
+    u.records=(u.records||[]).filter(r=>r.issue!==issue);
+    emitPlayerUpdate(username);
+    pushMsg({name:'客服',vip:'VIP88',vipLevel:88,content:`@${u.name},撤单成功，退回 ${refund} 积分`,customer:true});
   });
 
   socket.on('chat',(text)=>{
