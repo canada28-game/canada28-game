@@ -351,6 +351,12 @@ function showPage(id){
   document.getElementById(id).classList.add('active');
   if(id==='pageRecord') renderRecords(currentRecordTab);
   if(id==='pageTrend') renderTrend();
+  if(id==='pageMain'){
+    setTimeout(()=>{
+      const area=document.getElementById('chatArea');
+      area.scrollTop=area.scrollHeight;
+    },50);
+  }
 }
 
 function renderCountdown(){
