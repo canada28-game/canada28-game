@@ -387,7 +387,7 @@ let submitting=false, submitTimer=null;
 
 const rooms={
   demo:{
-    currentIssue:0, remain:90, isClosed:false, history:[],
+    currentIssue:0, remain:90, endAt:0, isClosed:false, history:[],
     els:{
       issue:'issueNo', countdown:'countdown', lastIssue:'lastIssueNo', lastBalls:'lastBalls',
       lastTag:'lastResultTag', historyList:'historyList', historyArrow:'historyArrow', chat:'chatArea',
@@ -395,7 +395,7 @@ const rooms={
     }
   },
   official:{
-    currentIssue:0, remain:210, isClosed:false, history:[],
+    currentIssue:0, remain:210, endAt:0, isClosed:false, history:[],
     els:{
       issue:'offIssueNo', countdown:'offCountdown', lastIssue:'offLastIssueNo', lastBalls:'offLastBalls',
       lastTag:'offLastResultTag', historyList:'offHistoryList', historyArrow:'offHistoryArrow', chat:'offChatArea',
@@ -423,9 +423,12 @@ function showPage(id){
   if(id==='pageRecord') renderRecords(currentRecordTab);
   if(id==='pageTrend') renderTrend();
   if(id==='pageMain' || id==='pageOfficial'){
-    renderCountdown(); renderLast(R().history[0]); renderHistory();
+    const r=R();
+    renderCountdown();
+    renderLast(r.history[0]);
+    renderHistory();
     setTimeout(()=>{
-      const area=document.getElementById(R().els.chat);
+      const area=document.getElementById(r.els.chat);
       if(area) area.scrollTop=area.scrollHeight;
     },50);
   }
@@ -436,33 +439,43 @@ function backToGame(){
 
 function renderCountdown(){
   const r=R();
-  const m=String(Math.floor(r.remain/60)).padStart(2,'0');
-  const s=String(r.remain%60).padStart(2,'0');
+  let remain=r.remain;
+  if(r.endAt && r.endAt>Date.now()){
+    remain=Math.max(0,Math.ceil((r.endAt-Date.now())/1000));
+  }
+  const m=String(Math.floor(remain/60)).padStart(2,'0');
+  const s=String(remain%60).padStart(2,'0');
   document.getElementById(r.els.issue).textContent=r.currentIssue;
   const cd=document.getElementById(r.els.countdown);
   cd.textContent=r.isClosed?'已封盘':`${m}分 ${s}秒`;
   cd.classList.toggle('closed',r.isClosed);
-  if(document.getElementById('scratchCountdown')){
-    document.getElementById('scratchCountdown').textContent=`${m} 分 ${s} 秒`;
-    document.getElementById('scratchNextIssue').textContent=r.currentIssue;
-  }
+  const sc=document.getElementById('scratchCountdown');
+  if(sc) sc.textContent=`${m} 分 ${s} 秒`;
+  const sni=document.getElementById('scratchNextIssue');
+  if(sni) sni.textContent=r.currentIssue;
 }
 
 function renderLast(res){
   const r=R();
+  const issueEl=document.getElementById(r.els.lastIssue);
+  const ballsEl=document.getElementById(r.els.lastBalls);
+  const tagEl=document.getElementById(r.els.lastTag);
   if(!res){
-    document.getElementById(r.els.lastBalls).innerHTML='';
-    document.getElementById(r.els.lastTag).textContent='';
+    if(issueEl) issueEl.textContent='';
+    if(ballsEl) ballsEl.innerHTML='';
+    if(tagEl) tagEl.textContent='';
     return;
   }
-  document.getElementById(r.els.lastIssue).textContent=res.issue;
-  document.getElementById(r.els.lastBalls).innerHTML=`
-    ${ballHtml(res.a,'purple')}<span class="plus">+</span>
-    ${ballHtml(res.b,'purple')}<span class="plus">+</span>
-    ${ballHtml(res.c,'purple')}<span class="plus">=</span>
-    ${ballHtml(res.sum,res.color)}
-  `;
-  document.getElementById(r.els.lastTag).textContent=res.text;
+  if(issueEl) issueEl.textContent=res.issue;
+  if(ballsEl){
+    ballsEl.innerHTML=`
+      ${ballHtml(res.a,'purple')}<span class="plus">+</span>
+      ${ballHtml(res.b,'purple')}<span class="plus">+</span>
+      ${ballHtml(res.c,'purple')}<span class="plus">=</span>
+      ${ballHtml(res.sum,res.color)}
+    `;
+  }
+  if(tagEl) tagEl.textContent=res.text;
 }
 
 function renderHistory(){
@@ -591,6 +604,7 @@ function openScratch(){
     <span class="scratch-tag">${it.text}</span>
   `;
   document.getElementById('scratchNextIssue').textContent=r.currentIssue;
+  renderCountdown();
   showPage('pageScratch');
   setTimeout(initScratchCanvas,60);
 }
@@ -846,7 +860,7 @@ socket.on('initState',d=>{
   ['demo','official'].forEach(room=>{
     const src=d[room]; if(!src) return;
     const r=rooms[room];
-    r.currentIssue=src.currentIssue; r.remain=src.remain; r.isClosed=src.isClosed;
+    r.currentIssue=src.currentIssue; r.remain=src.remain; r.endAt=src.endAt||0; r.isClosed=src.isClosed;
     r.history=src.history||[];
     const els=r.els;
     if(r.history[0]){
@@ -887,22 +901,24 @@ socket.on('playerUpdate',d=>{
 socket.on('tick',d=>{
   const room=d.room||'demo';
   const r=rooms[room]; if(!r) return;
-  r.remain=d.remain; r.isClosed=d.isClosed;
+  r.remain=d.remain; r.endAt=d.endAt||r.endAt; r.isClosed=d.isClosed;
   if(currentRoom===room) renderCountdown();
+  if(document.getElementById('pageScratch').classList.contains('active')) renderCountdown();
 });
 socket.on('state',d=>{
   const room=d.room||'demo';
   const r=rooms[room]; if(!r) return;
-  r.remain=d.remain; r.isClosed=d.isClosed; r.currentIssue=d.currentIssue;
+  r.remain=d.remain; r.endAt=d.endAt||r.endAt; r.isClosed=d.isClosed; r.currentIssue=d.currentIssue;
   if(currentRoom===room){ renderCountdown(); releaseSubmit(); }
+  if(document.getElementById('pageScratch').classList.contains('active')) renderCountdown();
 });
 socket.on('newIssue',d=>{
   const room=d.room||'demo';
   const r=rooms[room]; if(!r) return;
-  r.currentIssue=d.currentIssue; r.remain=d.remain||(room==='official'?210:90); r.isClosed=false;
+  r.currentIssue=d.currentIssue; r.remain=d.remain||(room==='official'?210:90); r.endAt=d.endAt||0; r.isClosed=false;
   r.history=d.history||[];
   if(currentRoom===room){
-    renderCountdown(); renderLast(d.result); renderHistory();
+    renderCountdown(); renderLast(r.history[0]); renderHistory();
     if(document.getElementById('pageRecord').classList.contains('active')) renderRecords(currentRecordTab);
     if(document.getElementById('pageScratch').classList.contains('active')) openScratch();
   }
@@ -911,6 +927,18 @@ socket.on('newIssue',d=>{
 socket.on('serverMsg',msg=>{
   addMsg(msg, msg.room||'demo');
 });
+
+setInterval(()=>{
+  ['demo','official'].forEach(room=>{
+    const r=rooms[room];
+    if(r.endAt && r.endAt>Date.now()){
+      r.remain=Math.max(0,Math.ceil((r.endAt-Date.now())/1000));
+    }
+  });
+  if(currentRoom && (document.getElementById('pageMain').classList.contains('active') || document.getElementById('pageOfficial').classList.contains('active') || document.getElementById('pageScratch').classList.contains('active'))){
+    renderCountdown();
+  }
+},1000);
 
 renderBetGrid();
 </script>
