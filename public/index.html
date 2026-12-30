@@ -334,12 +334,13 @@ body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
-const socket = io();
+const socket = io({ reconnection:true, reconnectionAttempts:Infinity, reconnectionDelay:1000 });
 let points=0, currentIssue=0, remain=90, isClosed=false;
 let history=[], myRecords=[], myName='', myId=0, myVip='VIP1', myVipLevel=1, myAvatar='', rechargeTotal=0;
 let currentTab='查回', selectedBets={};
 let currentRecordTab='today';
 let submitting=false;
+let submitTimer=null;
 
 function syncPoints(){
   const str=Number(points).toFixed(2);
@@ -571,6 +572,11 @@ function cancelCurrentBets(){
   document.getElementById('betOverlay').classList.remove('show');
 }
 
+function releaseSubmit(){
+  submitting=false;
+  if(submitTimer){ clearTimeout(submitTimer); submitTimer=null; }
+}
+
 function confirmQuickBet(){
   if(submitting) return;
   const amount=parseFloat(document.getElementById('betAmount').value);
@@ -579,6 +585,7 @@ function confirmQuickBet(){
   if(!keys.length) return alert('请选择项目');
   const opts=betOptions[currentTab]||[];
   submitting=true;
+  submitTimer=setTimeout(releaseSubmit,1500);
   keys.forEach(k=>{
     const opt=opts.find(o=>o.key===k);
     if(k==='查'){ socket.emit('requestAction',{type:'查分',amount}); return; }
@@ -587,7 +594,7 @@ function confirmQuickBet(){
     if(opt&&opt.num!==undefined) socket.emit('bet',{type:'特码',num:opt.num,amount});
     else socket.emit('bet',{type:k,amount});
   });
-  setTimeout(()=>{ submitting=false; },300);
+  setTimeout(releaseSubmit,500);
   closeBetPanel();
 }
 
@@ -729,11 +736,19 @@ const savedPass=localStorage.getItem('c28_pass');
 if(savedUser) document.getElementById('authUser').value=savedUser;
 if(savedPass) document.getElementById('authPass').value=savedPass;
 
+socket.on('connect',()=>{
+  releaseSubmit();
+  if(savedUser && savedPass){
+    socket.emit('login',{username:savedUser,password:savedPass});
+  }
+});
+
 socket.on('initState',d=>{
   currentIssue=d.currentIssue; remain=d.remain; isClosed=d.isClosed;
   history=d.history||[];
   renderCountdown(); renderLast(history[0]); renderHistory();
   (d.chatLog||[]).forEach(addMsg);
+  if(document.getElementById('pageScratch').classList.contains('active')) openScratch();
 });
 socket.on('authResult',d=>{
   document.getElementById('authMsg').textContent=d.msg||'';
@@ -743,14 +758,17 @@ socket.on('playerUpdate',d=>{
   points=d.points; myRecords=d.records||[];
   if(d.player) renderPlayer(d.player);
   syncPoints();
+  releaseSubmit();
   if(document.getElementById('pageRecord').classList.contains('active')) renderRecords(currentRecordTab);
 });
 socket.on('tick',d=>{ remain=d.remain; isClosed=d.isClosed; renderCountdown(); });
-socket.on('state',d=>{ remain=d.remain; isClosed=d.isClosed; currentIssue=d.currentIssue; renderCountdown(); });
+socket.on('state',d=>{ remain=d.remain; isClosed=d.isClosed; currentIssue=d.currentIssue; renderCountdown(); releaseSubmit(); });
 socket.on('newIssue',d=>{
   currentIssue=d.currentIssue; remain=90; isClosed=false; history=d.history||[];
   renderCountdown(); renderLast(d.result); renderHistory();
+  releaseSubmit();
   if(document.getElementById('pageRecord').classList.contains('active')) renderRecords(currentRecordTab);
+  if(document.getElementById('pageScratch').classList.contains('active')) openScratch();
 });
 socket.on('serverMsg',addMsg);
 
